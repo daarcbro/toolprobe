@@ -98,7 +98,14 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
     """Process one MCP JSON-RPC 2.0 request and return a JSON-RPC 2.0 response (or None for notifications)."""
     req_id = message.get("id")
     method = message.get("method", "")
-    params = message.get("params") or {}
+    raw_params = message.get("params")
+    if raw_params is not None and not isinstance(raw_params, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32602, "message": "Invalid params: 'params' must be a JSON object."},
+        }
+    params = raw_params or {}
 
     if method == "notifications/initialized" or (req_id is None and method.startswith("notifications/")):
         return None
@@ -126,7 +133,7 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
 
     if method == "tools/call":
         tool_name = params.get("name")
-        args = params.get("arguments")
+        args = params.get("arguments") if "arguments" in params else {}
         if not isinstance(args, dict):
             return {
                 "jsonrpc": "2.0",
@@ -162,7 +169,16 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
                         "id": req_id,
                         "error": {"code": -32602, "message": "Invalid params: 'query' must be a non-empty string."},
                     }
-                limit = int(args.get("limit", 6))
+                raw_limit = args.get("limit", 6)
+                if raw_limit is None:
+                    limit = 6
+                elif isinstance(raw_limit, bool) or not isinstance(raw_limit, (int, float, str)):
+                    raise ValueError("Invalid params: 'limit' must be an integer between 1 and 15.")
+                else:
+                    try:
+                        limit = int(raw_limit)
+                    except ValueError as exc:
+                        raise ValueError("Invalid params: 'limit' must be an integer between 1 and 15.") from exc
                 res = await search_wellknown_mcps(query=query, limit=limit)
                 return {
                     "jsonrpc": "2.0",

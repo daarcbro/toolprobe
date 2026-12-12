@@ -16,6 +16,7 @@ from app.config import (
     BASE_DIR,
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    MAX_GLOBAL_AUDITS_PER_MINUTE,
     PUBLIC_BASE_URL,
     SANDCOVERY_API_KEY,
     SANDCOVERY_SLUG,
@@ -45,17 +46,42 @@ app.add_middleware(
 STATIC_DIR = BASE_DIR / "static"
 
 _audit_hits: dict[str, deque] = defaultdict(deque)
+_global_audit_hits: deque = deque()
+_stats_cache: tuple[float, dict[str, Any]] | None = None
 
 
 def _client_ip(request: Request) -> str:
+    # Behind a single reverse proxy (e.g., Render), the proxy appends the true client IP at the END
+    # of X-Forwarded-For; taking the last entry prevents trivial client-side header spoofing.
     fwd = request.headers.get("x-forwarded-for", "")
-    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    if fwd:
+        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
+    return request.client.host if request.client else "unknown"
 
 
 def _enforce_rate_limit(request: Request) -> None:
-    """Sliding-window per-IP limit so one visitor can't burn the Sandcovery/Gemini free tier."""
+    """Per-IP + global sliding-window caps with stale-key pruning (bounds RAM & protects free API quotas)."""
     now = time.monotonic()
-    hits = _audit_hits[_client_ip(request)]
+
+    # Global cap protects quotas even if requests rotate IPs
+    while _global_audit_hits and now - _global_audit_hits[0] > 60:
+        _global_audit_hits.popleft()
+    if len(_global_audit_hits) >= MAX_GLOBAL_AUDITS_PER_MINUTE:
+        raise HTTPException(
+            status_code=429,
+            detail="Server busy (global audit rate limit reached). Please retry in a few seconds.",
+        )
+
+    ip = _client_ip(request)
+    # Prune empty/stale IP buckets periodically so dict cannot grow unbounded
+    if len(_audit_hits) > 500:
+        stale = [k for k, q in _audit_hits.items() if not q or now - q[-1] > 60]
+        for k in stale:
+            _audit_hits.pop(k, None)
+
+    hits = _audit_hits[ip]
     while hits and now - hits[0] > 60:
         hits.popleft()
     if len(hits) >= AUDITS_PER_MINUTE_PER_IP:
@@ -64,6 +90,7 @@ def _enforce_rate_limit(request: Request) -> None:
             detail=f"Rate limit: max {AUDITS_PER_MINUTE_PER_IP} audits per minute. Please wait a moment.",
         )
     hits.append(now)
+    _global_audit_hits.append(now)
 
 
 def _resolve_origin(request: Request) -> str:
@@ -116,7 +143,14 @@ async def api_wellknown_search(
 
 @app.get("/api/wellknown/stats")
 async def api_wellknown_stats() -> dict[str, Any]:
-    return await get_wellknown_stats()
+    global _stats_cache
+    now = time.monotonic()
+    if _stats_cache and now - _stats_cache[0] < 60:
+        return _stats_cache[1]
+    res = await get_wellknown_stats()
+    if res.get("ok"):
+        _stats_cache = (now, res)
+    return res
 
 
 @app.post("/api/audit", response_model=AuditReport)
@@ -145,7 +179,8 @@ async def mcp_streamable_http(request: Request) -> Response:
             status_code=400,
             content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
         )
-    if body.get("method") == "tools/call" and (body.get("params") or {}).get("name") == "check_mcp_tool":
+    raw_params = body.get("params")
+    if body.get("method") == "tools/call" and isinstance(raw_params, dict) and raw_params.get("name") == "check_mcp_tool":
         try:
             _enforce_rate_limit(request)
         except HTTPException as exc:

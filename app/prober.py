@@ -33,6 +33,7 @@ from app.analyzer import (
 from app.config import (
     ALLOW_CUSTOM_STDIO,
     MAX_CONCURRENT_SANDBOXES,
+    MAX_REMOTE_RESPONSE_BYTES,
     REQUEST_TIMEOUT_SECONDS,
     SANDCOVERY_API_KEY,
     SANDCOVERY_BASE_URL,
@@ -66,7 +67,9 @@ def assert_public_http_url(url: str) -> None:
         raise ValueError(f"Could not resolve host '{parsed.hostname}'.") from exc
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+        mapped = getattr(ip, "ipv4_mapped", None)
+        check_ip = mapped or ip
+        if not check_ip.is_global:
             raise ValueError(
                 f"Refusing to probe '{parsed.hostname}': it resolves to a non-public address ({ip})."
             )
@@ -204,9 +207,8 @@ def _run_in_local_subprocess(job: dict[str, Any], note: str | None = None) -> tu
     return probe_data, telemetry
 
 
-def _parse_mcp_http_response(resp: httpx.Response) -> dict[str, Any]:
-    content_type = resp.headers.get("content-type", "")
-    text = resp.text.strip()
+def _parse_mcp_http_bytes(content_type: str, raw_bytes: bytes) -> dict[str, Any]:
+    text = raw_bytes.decode("utf-8", errors="replace").strip()
     if "text/event-stream" in content_type or text.startswith("event:") or text.startswith("data:"):
         data_lines = [
             line[5:].strip()
@@ -219,7 +221,25 @@ def _parse_mcp_http_response(resp: httpx.Response) -> dict[str, Any]:
             except json.JSONDecodeError:
                 continue
         raise ValueError("Could not parse JSON-RPC message from SSE stream.")
-    return resp.json()
+    return json.loads(text)
+
+
+async def _post_capped(
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+) -> tuple[int, dict[str, str], bytes]:
+    """Stream response up to MAX_REMOTE_RESPONSE_BYTES so a malicious server cannot OOM us."""
+    async with client.stream("POST", url, headers=headers, json=payload) as resp:
+        chunks = bytearray()
+        async for chunk in resp.aiter_bytes():
+            chunks.extend(chunk)
+            if len(chunks) > MAX_REMOTE_RESPONSE_BYTES:
+                raise ValueError(
+                    f"Remote server response exceeded safety limit ({MAX_REMOTE_RESPONSE_BYTES // 1024} KiB)."
+                )
+        return resp.status_code, {k.lower(): v for k, v in resp.headers.items()}, bytes(chunks)
 
 
 async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTelemetry]:
@@ -238,10 +258,11 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
     try:
         # follow_redirects=False so a public URL cannot bounce us to an internal address.
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False) as client:
-            r1 = await client.post(
+            status1, hdrs1, body1 = await _post_capped(
+                client,
                 url,
-                headers=headers,
-                json={
+                headers,
+                {
                     "jsonrpc": "2.0",
                     "id": 1,
                     "method": "initialize",
@@ -252,34 +273,43 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
                     },
                 },
             )
-            if r1.status_code >= 400:
-                protocol_errors.append(f"HTTP {r1.status_code} on initialize: {r1.text[:240]}")
+            if 300 <= status1 < 400:
+                loc = hdrs1.get("location", "")
+                protocol_errors.append(
+                    f"HTTP {status1} redirect refused for SSRF safety (Location: {loc[:160]}). Paste the final endpoint URL directly."
+                )
+            elif status1 >= 400:
+                protocol_errors.append(f"HTTP {status1} on initialize: {body1.decode('utf-8', errors='replace')[:240]}")
             else:
-                init_resp = _parse_mcp_http_response(r1)
-                session_id = r1.headers.get("mcp-session-id")
+                init_resp = _parse_mcp_http_bytes(hdrs1.get("content-type", ""), body1)
+                session_id = hdrs1.get("mcp-session-id")
                 call_headers = dict(headers)
                 if session_id:
                     call_headers["Mcp-Session-Id"] = session_id
 
                 # Send initialized notification (best-effort)
                 try:
-                    await client.post(
+                    await _post_capped(
+                        client,
                         url,
-                        headers=call_headers,
-                        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                        call_headers,
+                        {"jsonrpc": "2.0", "method": "notifications/initialized"},
                     )
                 except Exception:
                     pass
 
-                r2 = await client.post(
+                status2, hdrs2, body2 = await _post_capped(
+                    client,
                     url,
-                    headers=call_headers,
-                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                    call_headers,
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
                 )
-                if r2.status_code >= 400:
-                    protocol_errors.append(f"HTTP {r2.status_code} on tools/list: {r2.text[:240]}")
+                if 300 <= status2 < 400:
+                    protocol_errors.append(f"HTTP {status2} redirect on tools/list refused for SSRF safety.")
+                elif status2 >= 400:
+                    protocol_errors.append(f"HTTP {status2} on tools/list: {body2.decode('utf-8', errors='replace')[:240]}")
                 else:
-                    tools_resp = _parse_mcp_http_response(r2)
+                    tools_resp = _parse_mcp_http_bytes(hdrs2.get("content-type", ""), body2)
     except Exception as exc:
         protocol_errors.append(f"Remote transport error: {type(exc).__name__}: {exc}")
 
@@ -351,9 +381,13 @@ async def run_audit(request: AuditRequest) -> AuditReport:
     # Optional Wellknown liveness cross-check
     wellknown_ctx = await lookup_wellknown_context(request.wellknown_id)
 
-    init_result = (probe_data.get("initialize_response") or {}).get("result") or {}
-    server_info = init_result.get("serverInfo") if isinstance(init_result, dict) else None
-    tools = ((probe_data.get("tools_list_response") or {}).get("result") or {}).get("tools") or []
+    init_raw = probe_data.get("initialize_response")
+    init_result = init_raw.get("result") if isinstance(init_raw, dict) and isinstance(init_raw.get("result"), dict) else {}
+    server_info = init_result.get("serverInfo") if isinstance(init_result.get("serverInfo"), dict) else None
+    server_instructions = str(init_result.get("instructions") or "")
+    tools_raw = probe_data.get("tools_list_response")
+    tools_result = tools_raw.get("result") if isinstance(tools_raw, dict) and isinstance(tools_raw.get("result"), dict) else {}
+    tools = tools_result.get("tools")
     if not isinstance(tools, list):
         tools = []
     tool_names = [str(t.get("name")) for t in tools if isinstance(t, dict) and t.get("name")]
@@ -362,7 +396,9 @@ async def run_audit(request: AuditRequest) -> AuditReport:
     chk1 = analyze_handshake(probe_data)
     chk2 = analyze_schemas(tools)
     # Gemini SDK calls are blocking: run them off the event loop so concurrent visitors aren't frozen.
-    chk3 = await asyncio.to_thread(analyze_poisoning, tools, probe_data.get("tool_outputs") or [])
+    chk3 = await asyncio.to_thread(
+        analyze_poisoning, tools, probe_data.get("tool_outputs") or [], server_instructions
+    )
     chk4 = analyze_resilience(probe_data, is_remote_third_party=is_remote)
     checks = [chk1, chk2, chk3, chk4]
 
