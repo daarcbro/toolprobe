@@ -1,0 +1,354 @@
+"""Execution engines for ToolProbe:
+1. Sandcovery Ephemeral Box runner (creates isolated box -> runs probe harness -> destroys box immediately).
+2. Local isolated subprocess fallback (when Sandcovery is disabled or unavailable).
+3. Safe Read-Only Streamable-HTTP MCP prober for public remote URLs (zero fuzzing).
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+
+from app.analyzer import (
+    analyze_handshake,
+    analyze_poisoning,
+    analyze_resilience,
+    analyze_schemas,
+    compute_verdict,
+    generate_ai_summary_and_fixes,
+)
+from app.config import (
+    REQUEST_TIMEOUT_SECONDS,
+    SANDCOVERY_API_KEY,
+    SANDCOVERY_BASE_URL,
+    SANDCOVERY_SLUG,
+    SANDCOVERY_TTL_SECONDS,
+)
+from app.demo_servers import DEMO_SERVERS
+from app.models import (
+    AuditReport,
+    AuditRequest,
+    SandboxTelemetry,
+    TargetType,
+)
+from app.probe_harness import HARNESS_SCRIPT
+from app.wellknown_client import lookup_wellknown_context
+
+START_MARKER = "===TOOLPROBE_RESULT_START==="
+END_MARKER = "===TOOLPROBE_RESULT_END==="
+
+
+def _extract_harness_json(stdout: str, stderr: str) -> dict[str, Any]:
+    if START_MARKER in stdout and END_MARKER in stdout:
+        segment = stdout.split(START_MARKER, 1)[1].split(END_MARKER, 1)[0].strip()
+        return json.loads(segment)
+    return {
+        "initialize_response": None,
+        "tools_list_response": None,
+        "handshake_ms": 0,
+        "resilience_ms": 0,
+        "protocol_errors": [
+            f"Probe harness produced no structured output. stderr={stderr[:400]!r}"
+        ],
+        "edge_case_results": [],
+        "tool_outputs": [],
+    }
+
+
+async def _run_in_sandcovery(job: dict[str, Any]) -> tuple[dict[str, Any], SandboxTelemetry]:
+    """Spin up a real Sandcovery Ephemeral Box, run the MCP probe harness, and destroy it."""
+    auth_headers = {
+        "Authorization": f"Bearer {SANDCOVERY_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    create_headers = {
+        **auth_headers,
+        "Idempotency-Key": str(uuid.uuid4()),
+    }
+    sandbox_id = None
+    provider = None
+    destroyed = False
+
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        # 1. Create Ephemeral Box (try configured slug first, fallback to cheapest if needed)
+        slug_used = SANDCOVERY_SLUG
+        resp = await client.post(
+            f"{SANDCOVERY_BASE_URL}/sandboxes",
+            headers=create_headers,
+            json={"slug": slug_used, "ttl_seconds": SANDCOVERY_TTL_SECONDS},
+        )
+        if resp.status_code not in (200, 201) and slug_used != "sandcovery/2x4:cheapest":
+            slug_used = "sandcovery/2x4:cheapest"
+            resp = await client.post(
+                f"{SANDCOVERY_BASE_URL}/sandboxes",
+                headers={**auth_headers, "Idempotency-Key": str(uuid.uuid4())},
+                json={"slug": slug_used, "ttl_seconds": SANDCOVERY_TTL_SECONDS},
+            )
+
+        if resp.status_code not in (200, 201):
+            raise RuntimeError(f"Sandcovery create returned {resp.status_code}: {resp.text[:300]}")
+
+        sb_data = resp.json()
+        sandbox_id = sb_data.get("id") or sb_data.get("sandbox_id")
+        attempts = sb_data.get("attempts") or []
+        provider = sb_data.get("provider") or (attempts[-1].get("provider") if attempts else None)
+        if not sandbox_id:
+            raise RuntimeError(f"Sandcovery response missing sandbox id: {sb_data}")
+
+        try:
+            # 2. Ship harness + job spec as base64 and execute in ONE fast exec call
+            harness_b64 = base64.b64encode(HARNESS_SCRIPT.encode("utf-8")).decode("ascii")
+            job_b64 = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
+            cmd = (
+                f"python3 -c 'import base64; open(\"/tmp/tp_harness.py\",\"wb\").write("
+                f"base64.b64decode(\"{harness_b64}\"))' && "
+                f"python3 /tmp/tp_harness.py \"{job_b64}\""
+            )
+            exec_resp = await client.post(
+                f"{SANDCOVERY_BASE_URL}/sandboxes/{sandbox_id}/exec",
+                headers=auth_headers,
+                json={"command": cmd},
+                timeout=60.0,
+            )
+            if exec_resp.status_code != 200:
+                raise RuntimeError(f"Sandcovery exec failed ({exec_resp.status_code}): {exec_resp.text[:300]}")
+            exec_data = exec_resp.json()
+            probe_data = _extract_harness_json(
+                exec_data.get("stdout") or "",
+                exec_data.get("stderr") or "",
+            )
+        finally:
+            # 3. Always destroy immediately so zero vCPUh is wasted
+            try:
+                del_resp = await client.delete(
+                    f"{SANDCOVERY_BASE_URL}/sandboxes/{sandbox_id}",
+                    headers={"Authorization": f"Bearer {SANDCOVERY_API_KEY}"},
+                    timeout=20.0,
+                )
+                destroyed = del_resp.status_code in (200, 202, 204)
+            except Exception:
+                destroyed = False
+
+    telemetry = SandboxTelemetry(
+        execution_mode="sandcovery_ephemeral_box",
+        sandbox_id=sandbox_id,
+        provider=provider,
+        slug=slug_used,
+        ttl_seconds=SANDCOVERY_TTL_SECONDS,
+        destroyed=destroyed,
+        note="Executed inside an isolated ephemeral Linux box via Sandcovery and destroyed immediately after checks.",
+    )
+    return probe_data, telemetry
+
+
+def _run_in_local_subprocess(job: dict[str, Any], note: str | None = None) -> tuple[dict[str, Any], SandboxTelemetry]:
+    """Run the exact same probe harness locally as an isolated subprocess."""
+    job_b64 = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
+    fd, harness_path = tempfile.mkstemp(prefix="toolprobe_harness_", suffix=".py")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(HARNESS_SCRIPT)
+        proc = subprocess.run(
+            [sys.executable, harness_path, job_b64],
+            capture_output=True,
+            text=True,
+            timeout=35,
+        )
+        probe_data = _extract_harness_json(proc.stdout or "", proc.stderr or "")
+    finally:
+        if os.path.exists(harness_path):
+            try:
+                os.remove(harness_path)
+            except Exception:
+                pass
+
+    telemetry = SandboxTelemetry(
+        execution_mode="local_isolated_subprocess",
+        destroyed=True,
+        note=note or "Executed locally in an isolated subprocess.",
+    )
+    return probe_data, telemetry
+
+
+def _parse_mcp_http_response(resp: httpx.Response) -> dict[str, Any]:
+    content_type = resp.headers.get("content-type", "")
+    text = resp.text.strip()
+    if "text/event-stream" in content_type or text.startswith("event:") or text.startswith("data:"):
+        data_lines = [
+            line[5:].strip()
+            for line in text.splitlines()
+            if line.startswith("data:") and line[5:].strip()
+        ]
+        for raw in reversed(data_lines):
+            try:
+                return json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+        raise ValueError("Could not parse JSON-RPC message from SSE stream.")
+    return resp.json()
+
+
+async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTelemetry]:
+    """Strict non-destructive read-only inspection (initialize + tools/list ONLY) on public remote MCP URLs."""
+    t0 = time.perf_counter()
+    protocol_errors: list[str] = []
+    init_resp = None
+    tools_resp = None
+
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "User-Agent": "ToolProbe/0.1 (Safe Read-Only Pre-Flight Inspector)",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=True) as client:
+            r1 = await client.post(
+                url,
+                headers=headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "ToolProbe", "version": "0.1.0"},
+                    },
+                },
+            )
+            if r1.status_code >= 400:
+                protocol_errors.append(f"HTTP {r1.status_code} on initialize: {r1.text[:240]}")
+            else:
+                init_resp = _parse_mcp_http_response(r1)
+                session_id = r1.headers.get("mcp-session-id")
+                call_headers = dict(headers)
+                if session_id:
+                    call_headers["Mcp-Session-Id"] = session_id
+
+                # Send initialized notification (best-effort)
+                try:
+                    await client.post(
+                        url,
+                        headers=call_headers,
+                        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    )
+                except Exception:
+                    pass
+
+                r2 = await client.post(
+                    url,
+                    headers=call_headers,
+                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                )
+                if r2.status_code >= 400:
+                    protocol_errors.append(f"HTTP {r2.status_code} on tools/list: {r2.text[:240]}")
+                else:
+                    tools_resp = _parse_mcp_http_response(r2)
+    except Exception as exc:
+        protocol_errors.append(f"Remote transport error: {type(exc).__name__}: {exc}")
+
+    handshake_ms = int((time.perf_counter() - t0) * 1000)
+    probe_data = {
+        "initialize_response": init_resp,
+        "tools_list_response": tools_resp,
+        "handshake_ms": handshake_ms,
+        "resilience_ms": 0,
+        "protocol_errors": protocol_errors,
+        "edge_case_results": [],
+        "tool_outputs": [],
+    }
+    telemetry = SandboxTelemetry(
+        execution_mode="remote_read_only_http",
+        note="Non-destructive read-only inspection (initialize + tools/list only; no fuzzing sent to third-party host).",
+    )
+    return probe_data, telemetry
+
+
+async def run_audit(request: AuditRequest) -> AuditReport:
+    """Execute the full Reason -> Connect -> Act -> Prove MCP pre-flight audit."""
+    t_total = time.perf_counter()
+    is_remote = request.target_type == TargetType.REMOTE_URL
+
+    if request.target_type == TargetType.DEMO_SANDBOX:
+        spec = DEMO_SERVERS.get(request.target)
+        if not spec:
+            raise ValueError(
+                f"Unknown demo server '{request.target}'. Choose one of: {', '.join(DEMO_SERVERS.keys())}"
+            )
+        job = {"script_source": spec.script_source}
+        if request.use_sandcovery and SANDCOVERY_API_KEY:
+            try:
+                probe_data, telemetry = await _run_in_sandcovery(job)
+            except Exception as exc:
+                probe_data, telemetry = _run_in_local_subprocess(
+                    job, note=f"Sandcovery unavailable ({exc}); safely fell back to local isolated subprocess."
+                )
+        else:
+            probe_data, telemetry = _run_in_local_subprocess(job)
+
+    elif request.target_type == TargetType.STDIO_COMMAND:
+        cmd = request.target.strip()
+        if not cmd:
+            raise ValueError("Stdio command cannot be empty.")
+        # Security guardrail: refuse arbitrary shell command execution on the local host unless inside Sandcovery!
+        if not (request.use_sandcovery and SANDCOVERY_API_KEY):
+            raise ValueError(
+                "Custom stdio commands must run inside an isolated Sandcovery sandbox (enable Sandcovery & configure SANDCOVERY_API_KEY)."
+            )
+        job = {"command": cmd}
+        probe_data, telemetry = await _run_in_sandcovery(job)
+
+    else:
+        url = request.target.strip()
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise ValueError("Remote MCP URL must start with http:// or https://")
+        probe_data, telemetry = await _run_remote_read_only(url)
+
+    # Optional Wellknown liveness cross-check
+    wellknown_ctx = await lookup_wellknown_context(request.wellknown_id)
+
+    init_result = (probe_data.get("initialize_response") or {}).get("result") or {}
+    server_info = init_result.get("serverInfo") if isinstance(init_result, dict) else None
+    tools = ((probe_data.get("tools_list_response") or {}).get("result") or {}).get("tools") or []
+    if not isinstance(tools, list):
+        tools = []
+    tool_names = [str(t.get("name")) for t in tools if isinstance(t, dict) and t.get("name")]
+
+    # Run all 4 Checks
+    chk1 = analyze_handshake(probe_data)
+    chk2 = analyze_schemas(tools)
+    chk3 = analyze_poisoning(tools, probe_data.get("tool_outputs") or [])
+    chk4 = analyze_resilience(probe_data, is_remote_third_party=is_remote)
+    checks = [chk1, chk2, chk3, chk4]
+
+    verdict, verdict_reason, gate_decision = compute_verdict(checks, tool_names)
+    ai_summary, ai_fixes = generate_ai_summary_and_fixes(request.target, verdict, checks)
+
+    total_ms = int((time.perf_counter() - t_total) * 1000)
+    return AuditReport(
+        verdict=verdict,
+        verdict_reason=verdict_reason,
+        target_type=request.target_type,
+        target=request.target,
+        audited_at=datetime.now(timezone.utc).isoformat(),
+        total_duration_ms=total_ms,
+        server_info=server_info,
+        tools_discovered=len(tools),
+        tool_names=tool_names,
+        sandbox=telemetry,
+        wellknown=wellknown_ctx if wellknown_ctx.queried else None,
+        checks=checks,
+        ai_summary=ai_summary,
+        ai_fixes=ai_fixes,
+        agent_gate_decision=gate_decision,
+    )

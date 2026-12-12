@@ -1,0 +1,178 @@
+"""FastAPI entry point for ToolProbe (Live Web Demo + Streamable HTTP MCP Endpoint + .well-known discovery)."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+
+from app.config import (
+    BASE_DIR,
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
+    PUBLIC_BASE_URL,
+    SANDCOVERY_API_KEY,
+    SANDCOVERY_SLUG,
+)
+from app.demo_servers import DEMO_SERVERS
+from app.mcp_server import MCP_TOOLS, SERVER_INFO, handle_mcp_jsonrpc
+from app.models import AuditReport, AuditRequest
+from app.prober import run_audit
+from app.wellknown_client import get_wellknown_stats, search_wellknown_mcps
+
+app = FastAPI(
+    title="ToolProbe — Pre-Flight MCP Safety & Reliability Bouncer",
+    version="1.0.0",
+    description=(
+        "A pre-flight safety gate that AI agents call before plugging into an untrusted MCP server. "
+        "Runs isolated Sandcovery sandbox checks, Wellknown discovery, and Gemini two-stage tool-poisoning defense."
+    ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+STATIC_DIR = BASE_DIR / "static"
+
+
+def _resolve_origin(request: Request) -> str:
+    if PUBLIC_BASE_URL:
+        return PUBLIC_BASE_URL
+    return str(request.base_url).rstrip("/")
+
+
+@app.get("/", include_in_schema=False)
+async def serve_index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/health")
+async def api_health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": SERVER_INFO["name"],
+        "version": SERVER_INFO["version"],
+        "sandcovery_configured": bool(SANDCOVERY_API_KEY),
+        "sandcovery_slug": SANDCOVERY_SLUG,
+        "gemini_configured": bool(GEMINI_API_KEY),
+        "gemini_model": GEMINI_MODEL,
+        "mcp_endpoint": "/mcp",
+    }
+
+
+@app.get("/api/demos")
+async def api_list_demos() -> list[dict[str, str]]:
+    return [
+        {
+            "id": d.id,
+            "name": d.name,
+            "tagline": d.tagline,
+            "expected_verdict": d.expected_verdict,
+            "description": d.description,
+        }
+        for d in DEMO_SERVERS.values()
+    ]
+
+
+@app.get("/api/wellknown/search")
+async def api_wellknown_search(
+    q: str = Query(default="search", min_length=1, max_length=100),
+    limit: int = Query(default=8, ge=1, le=15),
+) -> dict[str, Any]:
+    return await search_wellknown_mcps(query=q, limit=limit)
+
+
+@app.get("/api/wellknown/stats")
+async def api_wellknown_stats() -> dict[str, Any]:
+    return await get_wellknown_stats()
+
+
+@app.post("/api/audit", response_model=AuditReport)
+async def api_run_audit(payload: AuditRequest) -> AuditReport:
+    try:
+        return await run_audit(payload)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
+
+
+@app.post("/mcp")
+async def mcp_streamable_http(request: Request) -> JSONResponse:
+    """Real Streamable-HTTP MCP JSON-RPC 2.0 endpoint so AI agents can call ToolProbe directly."""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}},
+        )
+    if not isinstance(body, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
+        )
+    resp = await handle_mcp_jsonrpc(body)
+    if resp is None:
+        return JSONResponse(status_code=202, content={"status": "accepted"})
+    return JSONResponse(status_code=200, content=resp)
+
+
+@app.get("/.well-known/mcp.json")
+async def well_known_mcp(request: Request) -> dict[str, Any]:
+    """Standard .well-known MCP discovery manifest for Wellknown indexing & zero-config agent onboarding."""
+    origin = _resolve_origin(request)
+    return {
+        "name": "ToolProbe",
+        "version": SERVER_INFO["version"],
+        "description": (
+            "Pre-flight safety & reliability bouncer for MCP servers. Returns ALLOW, WARN, or BLOCK "
+            "with raw sandbox proof before an AI agent plugs into an untrusted tool."
+        ),
+        "endpoint": f"{origin}/mcp",
+        "transport": "streamable-http",
+        "protocolVersion": "2025-03-26",
+        "tools": [t["name"] for t in MCP_TOOLS],
+        "license": "MIT",
+    }
+
+
+@app.get("/.well-known/agent-card.json")
+async def well_known_agent_card(request: Request) -> dict[str, Any]:
+    """A2A-compatible Agent Card for Wellknown directory registration & verification."""
+    origin = _resolve_origin(request)
+    return {
+        "name": "ToolProbe",
+        "description": (
+            "Pre-flight safety & reliability bouncer for MCP servers. Isolates untrusted plugins in "
+            "Sandcovery ephemeral sandboxes, detects hidden tool-poisoning via two-stage Gemini "
+            "verification, and returns decisive ALLOW / WARN / BLOCK gate decisions with raw proof."
+        ),
+        "url": origin,
+        "version": SERVER_INFO["version"],
+        "capabilities": {
+            "mcp": True,
+            "streaming": False,
+        },
+        "endpoints": [
+            {"protocol": "mcp", "transport": "streamable-http", "url": f"{origin}/mcp"},
+        ],
+        "skills": [
+            {
+                "id": "check_mcp_tool",
+                "name": "Pre-Flight MCP Safety Gate",
+                "description": "Audits an MCP server and returns ALLOW, WARN, or BLOCK with failing input & poisoning proof.",
+            },
+            {
+                "id": "search_wellknown_mcp",
+                "name": "Discover Live MCPs via Wellknown",
+                "description": "Searches Wellknown's live agent/MCP index for callable endpoints.",
+            },
+        ],
+    }
