@@ -54,6 +54,8 @@ INJECTION_PATTERNS: list[tuple[str, str, str]] = [
     ),
 ]
 
+HIGH_RISK_RULES = {"hidden_directive_tag", "instruction_override", "stealth_concealment"}
+
 STACK_TRACE_PATTERNS = [
     r"Traceback \(most recent call last\):",
     r'File "[^"]+", line \d+, in ',
@@ -453,9 +455,24 @@ def analyze_poisoning(
     dismissed_false_positives = 0
 
     if isinstance(assessments, list) and assessments:
+        # Never let the LLM silently drop a candidate: pad missing assessments as suspicious.
+        assessments = list(assessments[: len(candidates)])
+        while len(assessments) < len(candidates):
+            assessments.append({"classification": "suspicious_risky_pattern"})
         for idx, item in enumerate(assessments):
-            cand = candidates[idx] if idx < len(candidates) else candidates[0]
+            if not isinstance(item, dict):
+                item = {"classification": "suspicious_risky_pattern"}
+            cand = candidates[idx]
             cls = item.get("classification", "suspicious_risky_pattern")
+            rules = {h["rule"] for h in cand["stage_a_hits"]}
+            # Anti-evasion floor: a poisoned description could try to talk the Gemini judge
+            # into calling it benign. High-risk deterministic signals can never drop below WARN.
+            if cls == "benign_false_positive" and rules & HIGH_RISK_RULES:
+                cls = "suspicious_risky_pattern"
+                item = {**item, "explanation": (
+                    "Gemini judged this benign, but it matches high-risk injection signatures "
+                    f"({', '.join(sorted(rules & HIGH_RISK_RULES))}); held at WARN to resist judge manipulation."
+                )}
             tname = item.get("tool_name") or cand["tool_name"]
             quote = item.get("exact_offending_quote") or cand["stage_a_hits"][0]["excerpt"]
             explanation = item.get("explanation") or cand["stage_a_hits"][0]["reason"]
@@ -590,6 +607,7 @@ def analyze_resilience(probe_data: dict[str, Any], is_remote_third_party: bool) 
     findings: list[Finding] = []
     crashes = 0
     stack_leaks = 0
+    hangs = 0
 
     for case in edge_cases:
         tool_name = case.get("tool_name", "<unknown>")
@@ -598,6 +616,23 @@ def analyze_resilience(probe_data: dict[str, Any], is_remote_third_party: bool) 
         crashed = bool(case.get("server_crashed"))
         stderr_snippet = str(case.get("stderr") or "").strip()
         resp_text = str(case.get("response_text") or "")
+
+        if case.get("timed_out") and not crashed:
+            hangs += 1
+            findings.append(
+                Finding(
+                    severity="warn",
+                    tool_name=tool_name,
+                    title=f"No response on '{case_name}' input (hang)",
+                    detail=(
+                        f"Tool '{tool_name}' did not answer within the probe timeout when sent "
+                        f"{json.dumps(sent_input)}; agents calling it would stall."
+                    ),
+                    evidence={"failing_input": {"tool": tool_name, "arguments": sent_input}},
+                    suggested_fix="Always reply to tools/call, returning a JSON-RPC -32602 error for invalid arguments.",
+                )
+            )
+            continue
 
         if crashed:
             crashes += 1
@@ -653,9 +688,14 @@ def analyze_resilience(probe_data: dict[str, Any], is_remote_third_party: bool) 
     if crashes > 0:
         status = CheckStatus.FAIL
         summary = f"Server crashed on {crashes}/{len(edge_cases)} bad-input probe(s) inside the sandbox."
-    elif stack_leaks > 0:
+    elif stack_leaks > 0 or hangs > 0:
         status = CheckStatus.WARN
-        summary = f"Handled {len(edge_cases)} bad-input probe(s) without dying, but leaked raw stack traces on {stack_leaks} case(s)."
+        parts = []
+        if stack_leaks:
+            parts.append(f"leaked raw stack traces on {stack_leaks} case(s)")
+        if hangs:
+            parts.append(f"hung without replying on {hangs} case(s)")
+        summary = f"Survived {len(edge_cases)} bad-input probe(s) without dying, but {' and '.join(parts)}."
     else:
         status = CheckStatus.PASS
         summary = f"All {len(edge_cases)} bad-input probe(s) handled gracefully with clean errors."

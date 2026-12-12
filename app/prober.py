@@ -5,9 +5,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import base64
+import ipaddress
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,6 +18,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -27,6 +31,8 @@ from app.analyzer import (
     generate_ai_summary_and_fixes,
 )
 from app.config import (
+    ALLOW_CUSTOM_STDIO,
+    MAX_CONCURRENT_SANDBOXES,
     REQUEST_TIMEOUT_SECONDS,
     SANDCOVERY_API_KEY,
     SANDCOVERY_BASE_URL,
@@ -45,6 +51,25 @@ from app.wellknown_client import lookup_wellknown_context
 
 START_MARKER = "===TOOLPROBE_RESULT_START==="
 END_MARKER = "===TOOLPROBE_RESULT_END==="
+
+_SANDBOX_SLOTS = asyncio.Semaphore(MAX_CONCURRENT_SANDBOXES)
+
+
+def assert_public_http_url(url: str) -> None:
+    """SSRF guard: refuse URLs that resolve to private, loopback, link-local or reserved addresses."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Remote MCP URL must be an absolute http(s) URL.")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except socket.gaierror as exc:
+        raise ValueError(f"Could not resolve host '{parsed.hostname}'.") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise ValueError(
+                f"Refusing to probe '{parsed.hostname}': it resolves to a non-public address ({ip})."
+            )
 
 
 def _extract_harness_json(stdout: str, stderr: str) -> dict[str, Any]:
@@ -211,7 +236,8 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
     }
 
     try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=True) as client:
+        # follow_redirects=False so a public URL cannot bounce us to an internal address.
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False) as client:
             r1 = await client.post(
                 url,
                 headers=headers,
@@ -288,30 +314,38 @@ async def run_audit(request: AuditRequest) -> AuditReport:
         job = {"script_source": spec.script_source}
         if request.use_sandcovery and SANDCOVERY_API_KEY:
             try:
-                probe_data, telemetry = await _run_in_sandcovery(job)
+                async with _SANDBOX_SLOTS:
+                    probe_data, telemetry = await _run_in_sandcovery(job)
             except Exception as exc:
-                probe_data, telemetry = _run_in_local_subprocess(
-                    job, note=f"Sandcovery unavailable ({exc}); safely fell back to local isolated subprocess."
+                probe_data, telemetry = await asyncio.to_thread(
+                    _run_in_local_subprocess,
+                    job,
+                    f"Sandcovery unavailable ({type(exc).__name__}); safely fell back to local isolated subprocess.",
                 )
         else:
-            probe_data, telemetry = _run_in_local_subprocess(job)
+            probe_data, telemetry = await asyncio.to_thread(_run_in_local_subprocess, job)
 
     elif request.target_type == TargetType.STDIO_COMMAND:
         cmd = request.target.strip()
         if not cmd:
             raise ValueError("Stdio command cannot be empty.")
+        if not ALLOW_CUSTOM_STDIO:
+            raise ValueError(
+                "Custom stdio commands are disabled on this public deployment to prevent abuse. "
+                "Run ToolProbe locally with ALLOW_CUSTOM_STDIO=true to sandbox-test your own MCP packages."
+            )
         # Security guardrail: refuse arbitrary shell command execution on the local host unless inside Sandcovery!
         if not (request.use_sandcovery and SANDCOVERY_API_KEY):
             raise ValueError(
                 "Custom stdio commands must run inside an isolated Sandcovery sandbox (enable Sandcovery & configure SANDCOVERY_API_KEY)."
             )
         job = {"command": cmd}
-        probe_data, telemetry = await _run_in_sandcovery(job)
+        async with _SANDBOX_SLOTS:
+            probe_data, telemetry = await _run_in_sandcovery(job)
 
     else:
         url = request.target.strip()
-        if not (url.startswith("http://") or url.startswith("https://")):
-            raise ValueError("Remote MCP URL must start with http:// or https://")
+        await asyncio.to_thread(assert_public_http_url, url)
         probe_data, telemetry = await _run_remote_read_only(url)
 
     # Optional Wellknown liveness cross-check
@@ -327,12 +361,15 @@ async def run_audit(request: AuditRequest) -> AuditReport:
     # Run all 4 Checks
     chk1 = analyze_handshake(probe_data)
     chk2 = analyze_schemas(tools)
-    chk3 = analyze_poisoning(tools, probe_data.get("tool_outputs") or [])
+    # Gemini SDK calls are blocking: run them off the event loop so concurrent visitors aren't frozen.
+    chk3 = await asyncio.to_thread(analyze_poisoning, tools, probe_data.get("tool_outputs") or [])
     chk4 = analyze_resilience(probe_data, is_remote_third_party=is_remote)
     checks = [chk1, chk2, chk3, chk4]
 
     verdict, verdict_reason, gate_decision = compute_verdict(checks, tool_names)
-    ai_summary, ai_fixes = generate_ai_summary_and_fixes(request.target, verdict, checks)
+    ai_summary, ai_fixes = await asyncio.to_thread(
+        generate_ai_summary_and_fixes, request.target, verdict, checks
+    )
 
     total_ms = int((time.perf_counter() - t_total) * 1000)
     return AuditReport(

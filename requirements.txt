@@ -1,7 +1,7 @@
-fastapi
-uvicorn[standard]
-httpx
-python-dotenv
-pydantic
-google-genai
-sandcovery
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+httpx==0.29.0
+python-dotenv==1.2.4
+pydantic==2.14.4
+google-genai==3.9.0
+sandcovery==0.43.0

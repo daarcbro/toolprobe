@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+import time
+from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.config import (
+    ALLOW_CUSTOM_STDIO,
+    AUDITS_PER_MINUTE_PER_IP,
     BASE_DIR,
     GEMINI_API_KEY,
     GEMINI_MODEL,
@@ -40,6 +44,27 @@ app.add_middleware(
 
 STATIC_DIR = BASE_DIR / "static"
 
+_audit_hits: dict[str, deque] = defaultdict(deque)
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+
+
+def _enforce_rate_limit(request: Request) -> None:
+    """Sliding-window per-IP limit so one visitor can't burn the Sandcovery/Gemini free tier."""
+    now = time.monotonic()
+    hits = _audit_hits[_client_ip(request)]
+    while hits and now - hits[0] > 60:
+        hits.popleft()
+    if len(hits) >= AUDITS_PER_MINUTE_PER_IP:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit: max {AUDITS_PER_MINUTE_PER_IP} audits per minute. Please wait a moment.",
+        )
+    hits.append(now)
+
 
 def _resolve_origin(request: Request) -> str:
     if PUBLIC_BASE_URL:
@@ -62,6 +87,7 @@ async def api_health() -> dict[str, Any]:
         "sandcovery_slug": SANDCOVERY_SLUG,
         "gemini_configured": bool(GEMINI_API_KEY),
         "gemini_model": GEMINI_MODEL,
+        "custom_stdio_enabled": ALLOW_CUSTOM_STDIO,
         "mcp_endpoint": "/mcp",
     }
 
@@ -94,7 +120,8 @@ async def api_wellknown_stats() -> dict[str, Any]:
 
 
 @app.post("/api/audit", response_model=AuditReport)
-async def api_run_audit(payload: AuditRequest) -> AuditReport:
+async def api_run_audit(payload: AuditRequest, request: Request) -> AuditReport:
+    _enforce_rate_limit(request)
     try:
         return await run_audit(payload)
     except ValueError as ve:
@@ -104,7 +131,7 @@ async def api_run_audit(payload: AuditRequest) -> AuditReport:
 
 
 @app.post("/mcp")
-async def mcp_streamable_http(request: Request) -> JSONResponse:
+async def mcp_streamable_http(request: Request) -> Response:
     """Real Streamable-HTTP MCP JSON-RPC 2.0 endpoint so AI agents can call ToolProbe directly."""
     try:
         body = await request.json()
@@ -118,10 +145,24 @@ async def mcp_streamable_http(request: Request) -> JSONResponse:
             status_code=400,
             content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
         )
+    if body.get("method") == "tools/call" and (body.get("params") or {}).get("name") == "check_mcp_tool":
+        try:
+            _enforce_rate_limit(request)
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=200,
+                content={"jsonrpc": "2.0", "id": body.get("id"), "error": {"code": -32000, "message": exc.detail}},
+            )
     resp = await handle_mcp_jsonrpc(body)
     if resp is None:
-        return JSONResponse(status_code=202, content={"status": "accepted"})
+        return Response(status_code=202)
     return JSONResponse(status_code=200, content=resp)
+
+
+@app.get("/mcp")
+async def mcp_get_not_supported() -> Response:
+    """This server does not open server-initiated SSE streams."""
+    return Response(status_code=405, headers={"Allow": "POST"})
 
 
 @app.get("/.well-known/mcp.json")

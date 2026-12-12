@@ -22,4 +22,10 @@ WELLKNOWN_MCP_URL: str = os.getenv(
 ).strip()
 
 PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+
+# Abuse guardrails for the public deployment (your Sandcovery/Gemini keys pay for every audit).
+# Arbitrary stdio commands are OFF by default: anyone could otherwise run any command in a box on your key.
+ALLOW_CUSTOM_STDIO: bool = os.getenv("ALLOW_CUSTOM_STDIO", "false").strip().lower() in ("1", "true", "yes")
+AUDITS_PER_MINUTE_PER_IP: int = int(os.getenv("AUDITS_PER_MINUTE_PER_IP", "6"))
+MAX_CONCURRENT_SANDBOXES: int = int(os.getenv("MAX_CONCURRENT_SANDBOXES", "3"))
 REQUEST_TIMEOUT_SECONDS: float = float(os.getenv("REQUEST_TIMEOUT_SECONDS", "20"))

@@ -91,7 +91,16 @@ def send_rpc(proc, payload, timeout=8.0):
         return None, True
     if "id" not in payload:
         return None, False
-    resp = read_json_line(proc, timeout=timeout)
+    # Skip server notifications / stale replies until the response with OUR id arrives.
+    deadline = time.monotonic() + timeout
+    resp = None
+    while time.monotonic() < deadline:
+        msg = read_json_line(proc, timeout=max(0.05, deadline - time.monotonic()))
+        if msg is None:
+            break
+        if isinstance(msg, dict) and msg.get("id") == payload["id"]:
+            resp = msg
+            break
     crashed = proc.poll() is not None and resp is None
     return resp, crashed
 
@@ -242,9 +251,10 @@ def main():
                     timeout=6.0,
                 )
                 stderr = ""
-                if crashed:
+                timed_out = resp is None and not crashed
+                if crashed or timed_out:
                     stderr = stop_server(proc)
-                    # Restart server cleanly for subsequent probes
+                    # Restart server cleanly so later probes are not misaligned
                     proc, _, _, _, _ = run_handshake(cmd_list)
                 resp_text = json.dumps(resp, ensure_ascii=False)[:1500] if resp is not None else ""
                 edge_case_results.append({
@@ -252,6 +262,7 @@ def main():
                     "case": case_name,
                     "sent_arguments": bad_args,
                     "server_crashed": crashed,
+                    "timed_out": timed_out,
                     "response_text": resp_text,
                     "stderr": stderr,
                 })
