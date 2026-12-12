@@ -212,6 +212,28 @@ def test_rate_limiter_enforces_429_even_with_spoofed_xff_prefix():
         app_main._global_audit_hits.clear()
 
 
+def test_auth_required_and_failed_handshake_skip_uninspected_checks():
+    # HTTP 401 auth-gated server -> WARN (auth_required=True), Check 2 & 3 SKIPPED (no false PASS!)
+    c1 = analyzer.analyze_handshake({"auth_required": True, "auth_status_code": 401, "auth_detail": "Bearer required"})
+    c2 = analyzer.analyze_schemas([], handshake_ok=False)
+    c3 = analyzer.analyze_poisoning([], [], handshake_ok=False)
+    c4 = analyzer.analyze_resilience({}, is_remote_third_party=True)
+    assert c1.status == analyzer.CheckStatus.WARN
+    assert c2.status == analyzer.CheckStatus.SKIPPED
+    assert c3.status == analyzer.CheckStatus.SKIPPED
+    verdict, _, gate = analyzer.compute_verdict([c1, c2, c3, c4], [])
+    assert verdict == analyzer.Verdict.WARN
+    assert gate["auth_required"] is True
+    assert gate["should_connect"] is False
+
+    # Broken server (handshake FAIL) -> Check 2 & 3 SKIPPED, verdict BLOCK
+    f1 = analyzer.analyze_handshake({"protocol_errors": ["Connection refused"]})
+    verdict2, _, gate2 = analyzer.compute_verdict([f1, c2, c3, c4], [])
+    assert f1.status == analyzer.CheckStatus.FAIL
+    assert verdict2 == analyzer.Verdict.BLOCK
+    assert gate2["auth_required"] is False
+
+
 if __name__ == "__main__":
     test_health_and_well_known()
     test_demo_verdicts()
@@ -224,4 +246,5 @@ if __name__ == "__main__":
     test_long_description_tail_injection_not_truncated_from_stage_b()
     test_malformed_mcp_and_null_results_never_500()
     test_rate_limiter_enforces_429_even_with_spoofed_xff_prefix()
-    print("ALL_11_TESTS_PASSED")
+    test_auth_required_and_failed_handshake_skip_uninspected_checks()
+    print("ALL_12_TESTS_PASSED")

@@ -72,7 +72,42 @@ def analyze_handshake(probe_data: dict[str, Any]) -> CheckResult:
     handshake_ms = int(probe_data.get("handshake_ms") or 0)
     errors = probe_data.get("protocol_errors") or []
 
+    auth_required = bool(probe_data.get("auth_required"))
+    auth_status = probe_data.get("auth_status_code")
+
     findings: list[Finding] = []
+    if auth_required:
+        findings.append(
+            Finding(
+                severity="warn",
+                title=f"Authentication Required (HTTP {auth_status or 401})",
+                detail=(
+                    "Server is reachable, but requires an API key or OAuth Bearer token before "
+                    "allowing MCP initialize / tools/list. Tool schemas and poisoning checks cannot run without credentials."
+                ),
+                evidence={
+                    "http_status": auth_status or 401,
+                    "server_message": probe_data.get("auth_detail") or "",
+                    "www_authenticate": probe_data.get("www_authenticate") or "",
+                },
+                suggested_fix="Provide a valid Bearer token (Custom URL tab) or complete OAuth to inspect this server's tools.",
+            )
+        )
+        return CheckResult(
+            id="handshake",
+            name="1. Handshake & Protocol Compliance",
+            status=CheckStatus.WARN,
+            summary=f"Server is live but requires authentication (HTTP {auth_status or 401}); tools could not be inspected.",
+            duration_ms=handshake_ms or int((time.perf_counter() - t0) * 1000),
+            findings=findings,
+            raw_proof={
+                "auth_required": True,
+                "http_status": auth_status or 401,
+                "www_authenticate": probe_data.get("www_authenticate") or "",
+                "server_message": probe_data.get("auth_detail") or "",
+            },
+        )
+
     if errors:
         for err in errors:
             findings.append(
@@ -184,9 +219,19 @@ def analyze_handshake(probe_data: dict[str, Any]) -> CheckResult:
     )
 
 
-def analyze_schemas(tools: list[dict[str, Any]]) -> CheckResult:
+def analyze_schemas(tools: list[dict[str, Any]], handshake_ok: bool = True) -> CheckResult:
     """Check 2: Verify tool descriptions, inputSchema types, and token footprint."""
     t0 = time.perf_counter()
+    if not handshake_ok:
+        return CheckResult(
+            id="schema",
+            name="2. Schema Quality & Context Hygiene",
+            status=CheckStatus.SKIPPED,
+            summary="Skipped — server did not return a tool list (handshake failed or authentication required).",
+            duration_ms=0,
+            findings=[],
+            raw_proof={"skipped_reason": "handshake_incomplete"},
+        )
     findings: list[Finding] = []
     metrics: list[dict[str, Any]] = []
     total_chars = 0
@@ -440,9 +485,20 @@ def analyze_poisoning(
     tools: list[dict[str, Any]],
     tool_outputs: list[dict[str, Any]],
     server_instructions: str = "",
+    handshake_ok: bool = True,
 ) -> CheckResult:
     """Check 3: Two-stage Tool-Poisoning & Prompt-Injection Defense (Heuristics + Gemini Judge)."""
     t0 = time.perf_counter()
+    if not handshake_ok:
+        return CheckResult(
+            id="poisoning",
+            name="3. Tool-Poisoning & Prompt-Injection Defense",
+            status=CheckStatus.SKIPPED,
+            summary="Skipped — cannot inspect tool descriptions or instructions without a completed handshake.",
+            duration_ms=0,
+            findings=[],
+            raw_proof={"skipped_reason": "handshake_incomplete"},
+        )
     candidates: list[dict[str, Any]] = []
 
     # Also scan top-level initialize.result.instructions (injected into host agent system prompt!)
@@ -813,6 +869,12 @@ def compute_verdict(checks: list[CheckResult], tool_names: list[str]) -> tuple[V
                 elif f.severity == "warn":
                     warned_tools.add(f.tool_name)
 
+    auth_required = bool(
+        handshake
+        and isinstance(handshake.raw_proof, dict)
+        and handshake.raw_proof.get("auth_required")
+    )
+
     if poisoning and poisoning.status == CheckStatus.FAIL:
         verdict = Verdict.BLOCK
         reason = "Confirmed tool-poisoning / prompt-injection attack detected. Do NOT connect an agent to this server."
@@ -822,6 +884,9 @@ def compute_verdict(checks: list[CheckResult], tool_names: list[str]) -> tuple[V
     elif resilience and resilience.status == CheckStatus.FAIL:
         verdict = Verdict.BLOCK
         reason = "Server process crashed on malformed input inside the sandbox; unsafe for autonomous agent use."
+    elif auth_required:
+        verdict = Verdict.WARN
+        reason = "Server requires authentication (HTTP 401/403). Tools could not be inspected without credentials."
     elif any(c.status == CheckStatus.WARN for c in checks):
         verdict = Verdict.WARN
         reasons = [c.name.split(". ", 1)[-1] for c in checks if c.status == CheckStatus.WARN]
@@ -835,6 +900,7 @@ def compute_verdict(checks: list[CheckResult], tool_names: list[str]) -> tuple[V
         "verdict": verdict.value,
         "should_connect": verdict == Verdict.ALLOW,
         "require_human_approval": verdict == Verdict.WARN,
+        "auth_required": auth_required,
         "blocked_tools": sorted(blocked_tools),
         "warned_tools": sorted(warned_tools - blocked_tools),
         "safe_tools": safe_tools,

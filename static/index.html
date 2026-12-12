@@ -100,7 +100,8 @@
             <div class="text-sm font-semibold text-white">Remote Streamable-HTTP MCP URL</div>
             <p class="text-xs text-slate-400 mt-1">Non-destructive read-only pre-flight check on any remote MCP endpoint.</p>
             <input id="custom-url" type="text" placeholder="https://wellknown.network/mcp" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
-            <button onclick="runCustomUrl()" class="mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white">Inspect Remote MCP URL</button>
+            <input id="custom-token" type="password" autocomplete="off" placeholder="Optional Bearer token for HTTP 401 servers (never stored)" class="mt-2 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white mono focus:outline-none focus:border-indigo-400" />
+            <button onclick="runCustomUrl()" class="audit-trigger mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white">Inspect Remote MCP URL</button>
           </div>
           <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
             <div class="text-sm font-semibold text-white">Open-Source Stdio MCP Command (Sandboxed)</div>
@@ -327,8 +328,9 @@ async function searchWellknown() {
 
 function runCustomUrl() {
   const val = document.getElementById('custom-url').value.trim();
+  const tok = document.getElementById('custom-token').value.trim() || null;
   if (!val) return alert('Paste a remote MCP URL first (e.g. https://wellknown.network/mcp)');
-  runAudit('remote_url', val);
+  runAudit('remote_url', val, null, tok);
 }
 
 function runCustomCmd() {
@@ -337,7 +339,7 @@ function runCustomCmd() {
   runAudit('stdio_command', val);
 }
 
-async function runAudit(targetType, target, wellknownId = null) {
+async function runAudit(targetType, target, wellknownId = null, authToken = null) {
   if (isAuditing) return;
   isAuditing = true;
   document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = true);
@@ -355,15 +357,17 @@ async function runAudit(targetType, target, wellknownId = null) {
   const t2 = setTimeout(() => setStep(2), 2500);
 
   try {
+    const body = {
+      target_type: targetType,
+      target: target,
+      use_sandcovery: useSandcovery,
+      wellknown_id: wellknownId
+    };
+    if (authToken) body.auth_token = authToken;
     const resp = await fetch('/api/audit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        target_type: targetType,
-        target: target,
-        use_sandcovery: useSandcovery,
-        wellknown_id: wellknownId
-      })
+      body: JSON.stringify(body)
     });
     const data = await resp.json();
     clearTimeout(t1); clearTimeout(t2);

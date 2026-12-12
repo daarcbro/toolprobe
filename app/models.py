@@ -45,6 +45,10 @@ class AuditRequest(BaseModel):
         default=None,
         description="Optional Wellknown record ID/domain to enrich the audit with observed liveness evidence.",
     )
+    auth_token: Optional[str] = Field(
+        default=None,
+        description="Optional Bearer token for auth-gated remote MCP servers (sent only to target; never logged or returned).",
+    )
 
 
 class Finding(BaseModel):

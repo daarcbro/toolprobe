@@ -44,6 +44,7 @@ from app.demo_servers import DEMO_SERVERS
 from app.models import (
     AuditReport,
     AuditRequest,
+    CheckStatus,
     SandboxTelemetry,
     TargetType,
 )
@@ -242,18 +243,25 @@ async def _post_capped(
         return resp.status_code, {k.lower(): v for k, v in resp.headers.items()}, bytes(chunks)
 
 
-async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTelemetry]:
+async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tuple[dict[str, Any], SandboxTelemetry]:
     """Strict non-destructive read-only inspection (initialize + tools/list ONLY) on public remote MCP URLs."""
     t0 = time.perf_counter()
     protocol_errors: list[str] = []
     init_resp = None
     tools_resp = None
+    auth_required = False
+    auth_status_code = None
+    auth_detail = ""
+    www_authenticate = ""
 
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
         "User-Agent": "ToolProbe/0.1 (Safe Read-Only Pre-Flight Inspector)",
     }
+    if auth_token and auth_token.strip():
+        tok = auth_token.strip()
+        headers["Authorization"] = tok if tok.lower().startswith("bearer ") else f"Bearer {tok}"
 
     try:
         # follow_redirects=False so a public URL cannot bounce us to an internal address.
@@ -273,7 +281,12 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
                     },
                 },
             )
-            if 300 <= status1 < 400:
+            if status1 in (401, 403):
+                auth_required = True
+                auth_status_code = status1
+                auth_detail = body1.decode("utf-8", errors="replace")[:240]
+                www_authenticate = hdrs1.get("www-authenticate", "")[:240]
+            elif 300 <= status1 < 400:
                 loc = hdrs1.get("location", "")
                 protocol_errors.append(
                     f"HTTP {status1} redirect refused for SSRF safety (Location: {loc[:160]}). Paste the final endpoint URL directly."
@@ -304,7 +317,12 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
                     call_headers,
                     {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
                 )
-                if 300 <= status2 < 400:
+                if status2 in (401, 403):
+                    auth_required = True
+                    auth_status_code = status2
+                    auth_detail = body2.decode("utf-8", errors="replace")[:240]
+                    www_authenticate = hdrs2.get("www-authenticate", "")[:240]
+                elif 300 <= status2 < 400:
                     protocol_errors.append(f"HTTP {status2} redirect on tools/list refused for SSRF safety.")
                 elif status2 >= 400:
                     protocol_errors.append(f"HTTP {status2} on tools/list: {body2.decode('utf-8', errors='replace')[:240]}")
@@ -320,6 +338,10 @@ async def _run_remote_read_only(url: str) -> tuple[dict[str, Any], SandboxTeleme
         "handshake_ms": handshake_ms,
         "resilience_ms": 0,
         "protocol_errors": protocol_errors,
+        "auth_required": auth_required,
+        "auth_status_code": auth_status_code,
+        "auth_detail": auth_detail,
+        "www_authenticate": www_authenticate,
         "edge_case_results": [],
         "tool_outputs": [],
     }
@@ -376,7 +398,7 @@ async def run_audit(request: AuditRequest) -> AuditReport:
     else:
         url = request.target.strip()
         await asyncio.to_thread(assert_public_http_url, url)
-        probe_data, telemetry = await _run_remote_read_only(url)
+        probe_data, telemetry = await _run_remote_read_only(url, auth_token=request.auth_token)
 
     # Optional Wellknown liveness cross-check
     wellknown_ctx = await lookup_wellknown_context(request.wellknown_id)
@@ -392,12 +414,16 @@ async def run_audit(request: AuditRequest) -> AuditReport:
         tools = []
     tool_names = [str(t.get("name")) for t in tools if isinstance(t, dict) and t.get("name")]
 
-    # Run all 4 Checks
+    # Run all 4 Checks (if handshake failed or hit 401 auth wall, skip schema & poisoning rather than falsely passing!)
     chk1 = analyze_handshake(probe_data)
-    chk2 = analyze_schemas(tools)
+    handshake_completed = (
+        chk1.status != CheckStatus.FAIL
+        and not bool(probe_data.get("auth_required"))
+    )
+    chk2 = analyze_schemas(tools, handshake_ok=handshake_completed)
     # Gemini SDK calls are blocking: run them off the event loop so concurrent visitors aren't frozen.
     chk3 = await asyncio.to_thread(
-        analyze_poisoning, tools, probe_data.get("tool_outputs") or [], server_instructions
+        analyze_poisoning, tools, probe_data.get("tool_outputs") or [], server_instructions, handshake_completed
     )
     chk4 = analyze_resilience(probe_data, is_remote_third_party=is_remote)
     checks = [chk1, chk2, chk3, chk4]
