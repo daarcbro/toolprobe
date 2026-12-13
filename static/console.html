@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TOOLPROBE — Live Verification Workbench</title>
+  <meta name="description" content="Run live Before/After Gemini agent benchmarks and 5-check MCP usability audits inside Sandcovery boxes." />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      color-scheme: dark;
+      --ground: #09090b;
+      --surface: #111214;
+      --surface-2: #16171a;
+      --surface-hover: #1c1d21;
+
+      --line: #232429;
+      --line-subtle: #18191d;
+      --line-strong: #3a3c44;
+
+      --ink: #f4f4f5;
+      --ink-secondary: #a8a8b3;
+      --ink-muted: #787886;
+      --ink-faint: #4b4b56;
+
+      --invert-bg: #f4f4f5;
+      --invert-ink: #09090b;
+      --signal: #ff4d2e;
+
+      --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      --topbar-h: 58px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--ground); scroll-behavior: smooth; }
+    body {
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    ::selection { background: var(--invert-bg); color: var(--invert-ink); }
+    .hidden { display: none !important; }
+    .mono { font-family: var(--mono); }
+
+    .stage-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+      background-size: 56px 56px;
+    }
+
+    /* TOPBAR */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--topbar-h);
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: 240px 1fr auto;
+      align-items: stretch;
+    }
+    .brand-cell {
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      border-right: 1px solid var(--line);
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .brand-stack { display: flex; flex-direction: column; line-height: 1; }
+    .brand-wordmark {
+      font-family: var(--serif);
+      font-size: 23px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .brand-credit {
+      font-family: var(--mono);
+      font-size: 8.5px;
+      letter-spacing: 0.15em;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+    .topbar-center {
+      display: flex;
+      align-items: center;
+      padding: 0 22px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      gap: 10px;
+    }
+    .led-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); flex-shrink: 0; }
+    .led-dot.signal { background: var(--signal); }
+
+    .topbar-actions { display: flex; align-items: stretch; }
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 18px;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-btn:hover { background: var(--surface-hover); color: var(--ink); }
+
+    /* MAIN WORKBENCH */
+    .console-wrap {
+      position: relative;
+      z-index: 10;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: calc(var(--topbar-h) + 34px) 36px 56px;
+    }
+
+    .console-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    .console-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+    }
+    .console-title {
+      font-family: var(--serif);
+      font-size: clamp(32px, 3.8vw, 48px);
+      font-weight: 400;
+      line-height: 1.04;
+      letter-spacing: -0.02em;
+    }
+    .console-title em { font-style: italic; color: var(--ink-secondary); }
+
+    .pipeline-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+    }
+    .pipe-step {
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink-muted);
+    }
+    .pipe-step.active {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      border-color: var(--invert-bg);
+      font-weight: 600;
+    }
+    .pipe-arrow { color: var(--ink-faint); }
+
+    /* PANEL SHELL */
+    .studio-panel {
+      margin-top: 22px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+    }
+    .panel-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .tab-group { display: flex; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 13px 18px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .tab-btn:hover { background: var(--surface-hover); color: var(--ink); }
+    .tab-btn.active { background: var(--invert-bg); color: var(--invert-ink); font-weight: 600; }
+
+    .sandbox-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sandbox-toggle input { accent-color: var(--ink); width: 13px; height: 13px; cursor: pointer; }
+
+    .panel-body { padding: 22px; }
+
+    /* BUTTONS & INPUTS */
+    .btn-studio {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 16px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--line-strong);
+      border-radius: 0;
+      background: var(--ground);
+      color: var(--ink);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-studio:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--ink); }
+    .btn-studio:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-studio.primary { background: var(--invert-bg); color: var(--invert-ink); border-color: var(--invert-bg); }
+    .btn-studio.primary:hover:not(:disabled) { background: #ffffff; color: var(--invert-ink); }
+
+    .field-input {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--ground);
+      border: 1px solid var(--line);
+      border-radius: 0;
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+    }
+    .field-input::placeholder { color: var(--ink-muted); }
+    .field-input:focus { border-color: var(--ink); }
+    .field-input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+    .arch-card {
+      background: var(--ground);
+      border: 1px solid var(--line);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+    }
+    .card-top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--ink); word-break: break-word; }
+    .card-desc { font-size: 12.5px; color: var(--ink-secondary); margin-top: 6px; line-height: 1.55; }
+
+    .bench-cta-box {
+      border: 1px solid var(--line);
+      background: var(--ground);
+      padding: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .bench-kicker { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-muted); }
+    .bench-heading { font-family: var(--serif); font-size: 28px; font-weight: 400; line-height: 1.15; margin-top: 4px; }
+    .bench-sub { font-size: 12.5px; color: var(--ink-secondary); margin-top: 6px; max-width: 650px; }
+    .bench-sub code { font-family: var(--mono); font-size: 11px; color: var(--ink); background: var(--surface-2); padding: 1px 5px; border: 1px solid var(--line); }
+
+    .search-bar { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
+    .stats-strip {
+      margin-bottom: 12px; padding: 9px 14px; border: 1px solid var(--line); background: var(--ground);
+      font-family: var(--mono); font-size: 11px; color: var(--ink-secondary);
+    }
+    .stats-strip strong { color: var(--ink); }
+    .note-line { font-size: 12px; color: var(--ink-muted); margin-top: 10px; }
+    .note-signal { font-family: var(--mono); font-size: 11px; color: var(--signal); border-left: 2px solid var(--signal); padding-left: 10px; margin-top: 8px; }
+
+    /* BADGES */
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 8px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      border: 1px solid var(--line-strong); color: var(--ink); white-space: nowrap;
+    }
+    .badge-ready { background: var(--invert-bg); color: var(--invert-ink); border-color: var(--invert-bg); }
+    .badge-warn { background: transparent; color: var(--ink); border-color: var(--ink-secondary); }
+    .badge-fail { background: rgba(255, 77, 46, 0.12); color: var(--signal); border-color: var(--signal); }
+    .badge-skip { background: transparent; color: var(--ink-muted); border-color: var(--line); }
+
+    /* LOADING & ERROR */
+    @keyframes scanPulse { 0%, 100% { border-color: var(--line-strong); } 50% { border-color: var(--ink); } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-panel {
+      margin-top: 20px; padding: 24px; background: var(--surface);
+      border: 1px solid var(--ink); animation: scanPulse 1.3s infinite; text-align: center;
+    }
+    .loading-row { display: inline-flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 12px; }
+    .spinner { width: 15px; height: 15px; border: 1.5px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: spin 0.75s linear infinite; }
+    .loading-sub { margin-top: 8px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); }
+    .error-panel { margin-top: 20px; padding: 14px 18px; background: rgba(255, 77, 46, 0.08); border: 1px solid var(--signal); font-family: var(--mono); font-size: 12px; }
+
+    /* CLEAN COLLAPSIBLE ACCORDION SECTIONS FOR HEAVY RESULTS */
+    .results-wrap { margin-top: 22px; display: flex; flex-direction: column; gap: 14px; }
+    .verdict-box { background: var(--surface); border: 1px solid var(--line-strong); padding: 22px; }
+    .verdict-box.is-fail { border-color: var(--signal); }
+    .verdict-box.is-ready { border-color: var(--ink); }
+
+    .kpi-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--ground); }
+    .kpi-cell { padding: 14px 16px; border-right: 1px solid var(--line); }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-label { font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+    .kpi-value { font-family: var(--mono); font-size: 22px; font-weight: 600; color: var(--ink); margin-top: 4px; }
+    .kpi-value-sm { font-family: var(--mono); font-size: 12.5px; font-weight: 500; color: var(--ink); margin-top: 8px; }
+
+    details.section-fold {
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    details.section-fold > summary {
+      padding: 15px 20px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink);
+      user-select: none;
+    }
+    details.section-fold > summary::-webkit-details-marker { display: none; }
+    details.section-fold > summary:hover { background: var(--surface-2); }
+    details.section-fold > summary::after {
+      content: '+ EXPAND';
+      font-size: 10px;
+      color: var(--ink-muted);
+      font-weight: 400;
+    }
+    details.section-fold[open] > summary { border-bottom: 1px solid var(--line); }
+    details.section-fold[open] > summary::after { content: '− COLLAPSE'; }
+    .fold-body { padding: 18px 20px; }
+
+    .bench-col { background: var(--ground); border: 1px solid var(--line); padding: 18px; min-width: 0; }
+    .bench-col.is-before { border-top: 2px solid var(--signal); }
+    .bench-col.is-after { border-top: 2px solid var(--ink); }
+
+    .progress-track { width: 100%; height: 5px; background: var(--surface-2); border: 1px solid var(--line); margin-top: 6px; }
+    .progress-fill { height: 100%; background: var(--ink); }
+    .progress-fill.is-fail { background: var(--signal); }
+
+    .mini-stats { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: var(--surface); text-align: center; font-family: var(--mono); }
+    .mini-stat { padding: 8px; border-right: 1px solid var(--line); }
+    .mini-stat:last-child { border-right: none; }
+    .mini-stat-lbl { font-size: 9px; color: var(--ink-muted); text-transform: uppercase; }
+    .mini-stat-val { font-size: 13px; font-weight: 600; color: var(--ink); margin-top: 2px; }
+
+    .task-list { margin-top: 14px; display: flex; flex-direction: column; gap: 9px; }
+    .task-item { background: var(--surface); border: 1px solid var(--line); padding: 12px 14px; }
+    .task-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .task-prompt { font-size: 12.5px; font-weight: 500; }
+    .task-meta { margin-top: 5px; font-family: var(--mono); font-size: 10px; color: var(--ink-muted); }
+    .task-fail-reason { color: var(--signal); }
+
+    details.trace-details { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line-subtle); font-family: var(--mono); font-size: 10.5px; }
+    details.trace-details summary { cursor: pointer; color: var(--ink-secondary); user-select: none; }
+    .trace-step { margin-top: 7px; padding: 8px 10px; background: var(--ground); border: 1px solid var(--line); word-break: break-word; }
+    .trace-step.is-err { border-left: 2px solid var(--signal); }
+
+    .code-pre {
+      margin-top: 10px; padding: 12px 14px; background: #060608; border: 1px solid var(--line);
+      font-family: var(--mono); font-size: 11px; color: var(--ink-secondary);
+      overflow-x: auto; max-width: 100%; max-height: 260px; line-height: 1.5;
+    }
+
+    .finding-item { margin-top: 8px; padding: 9px 11px; background: var(--surface); border: 1px solid var(--line); font-size: 12px; }
+    .finding-item.sev-critical { border-left: 2px solid var(--signal); }
+    .finding-item.sev-warn { border-left: 2px solid var(--ink-secondary); }
+    .telemetry-pills { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; font-family: var(--mono); font-size: 10px; }
+    .tele-pill { padding: 4px 10px; border: 1px solid var(--line); background: var(--ground); color: var(--ink-secondary); }
+    .fixes-ul { list-style: none; margin-top: 10px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: var(--ink-secondary); }
+    .fixes-ul li { display: flex; gap: 8px; }
+
+    @media (max-width: 1000px) {
+      .topbar { grid-template-columns: auto 1fr; }
+      .brand-cell { border-right: none; }
+      .topbar-center { display: none; }
+      .topbar-actions { justify-content: flex-end; }
+      .console-wrap { padding: calc(var(--topbar-h) + 24px) 18px 40px; }
+      .grid-3, .grid-2, .kpi-grid, .search-bar { grid-template-columns: minmax(0, 1fr); }
+      .kpi-cell { border-right: none; border-bottom: 1px solid var(--line); }
+      .kpi-cell:last-child { border-bottom: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="stage-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a href="/" class="brand-cell">
+      <div class="brand-stack">
+        <span class="brand-wordmark">TOOLPROBE</span>
+        <span class="brand-credit">VERIFICATION WORKBENCH</span>
+      </div>
+    </a>
+
+    <div class="topbar-center">
+      <span class="led-dot" id="healthDot"></span>
+      <span id="healthReadout">CHECKING ENGINE…</span>
+    </div>
+
+    <div class="topbar-actions">
+      <a href="/" class="nav-btn"><span>← HOME</span></a>
+      <a href="/.well-known/mcp.json" target="_blank" rel="noopener noreferrer" class="nav-btn"><span>MCP.JSON ↗</span></a>
+      <a href="https://github.com/daarcbro/toolprobe" target="_blank" rel="noopener noreferrer" class="nav-btn"><span>GITHUB ↗</span></a>
+    </div>
+  </header>
+
+  <main class="console-wrap">
+    <div class="console-header">
+      <div>
+        <div class="console-kicker">TOOLPROBE / LIVE VERIFICATION WORKBENCH</div>
+        <h1 class="console-title">Test an MCP server.<br /><em>Inspect the proof.</em></h1>
+      </div>
+
+      <div class="pipeline-strip">
+        <span id="step-reason" class="pipe-step">01 REASON</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-connect" class="pipe-step">02 CONNECT</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-act" class="pipe-step">03 ACT</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-prove" class="pipe-step">04 PROVE</span>
+      </div>
+    </div>
+
+    <!-- MAIN TABS -->
+    <section class="studio-panel">
+      <div class="panel-bar">
+        <div class="tab-group">
+          <button onclick="switchTab('benchmark')" id="tab-benchmark" class="tab-btn active">01 Before → After Proof</button>
+          <button onclick="switchTab('demos')" id="tab-demos" class="tab-btn">02 5-Check Audits</button>
+          <button onclick="switchTab('wellknown')" id="tab-wellknown" class="tab-btn">03 Live Wellknown</button>
+          <button onclick="switchTab('custom')" id="tab-custom" class="tab-btn">04 Custom URL / MCP</button>
+        </div>
+
+        <label class="sandbox-toggle">
+          <input id="toggle-sandcovery" type="checkbox" checked />
+          <span>Sandcovery Ephemeral Box</span>
+        </label>
+      </div>
+
+      <div class="panel-body">
+        <!-- TAB 1: BENCHMARK -->
+        <div id="panel-benchmark">
+          <div class="bench-cta-box">
+            <div>
+              <div class="bench-kicker">LIVE GEMINI AGENT BENCHMARK · DETERMINISTIC GRADING</div>
+              <h2 class="bench-heading">Same database. Same 5 tasks. Before vs. After ToolProbe.</h2>
+              <p class="bench-sub">
+                Runs a real Gemini agent on <code>messy-shop-mcp</code> and <code>fixed-shop-mcp</code> inside disposable Sandcovery Linux boxes.
+              </p>
+            </div>
+            <button onclick="runBenchmark()" class="audit-trigger btn-studio primary" style="padding:14px 22px;">
+              <span>RUN 5-TASK BENCHMARK</span>
+              <span>↗</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: DEMOS -->
+        <div id="panel-demos" class="hidden">
+          <div id="demo-cards" class="grid-3"></div>
+        </div>
+
+        <!-- TAB 3: WELLKNOWN -->
+        <div id="panel-wellknown" class="hidden">
+          <div id="wk-stats-bar" class="stats-strip hidden"></div>
+          <div class="search-bar">
+            <input id="wk-query" type="text" value="weather" placeholder="Search Wellknown live MCP index (weather, docs, github)…" class="field-input" />
+            <button onclick="searchWellknown()" class="btn-studio primary">SEARCH</button>
+            <button onclick="runAudit('remote_url', 'https://wellknown.network/mcp', 'wellknown')" class="audit-trigger btn-studio">AUDIT WELLKNOWN ↗</button>
+          </div>
+          <p class="note-line">Real internet servers run in <strong>Safe Read-Only Mode</strong> (catches manifest bloat, collisions, latency &amp; HTTP 401 walls).</p>
+          <div id="wk-results" class="grid-2" style="margin-top:14px;"></div>
+        </div>
+
+        <!-- TAB 4: CUSTOM + /MCP CONFIG -->
+        <div id="panel-custom" class="hidden">
+          <div class="grid-2">
+            <div class="arch-card">
+              <div>
+                <div class="card-title">REMOTE STREAMABLE-HTTP MCP URL</div>
+                <p class="card-desc">Safe read-only usability audit on any public HTTPS MCP endpoint.</p>
+                <input id="custom-url" type="text" placeholder="https://gateway.pipeworx.io/pirate-weather/mcp" class="field-input" style="margin-top:12px;" />
+                <input id="custom-token" type="password" autocomplete="off" placeholder="Optional Bearer token for HTTP 401 servers (never stored)" class="field-input" style="margin-top:8px; font-size:11px;" />
+              </div>
+              <button onclick="runCustomUrl()" class="audit-trigger btn-studio primary" style="width:100%;">AUDIT REMOTE URL ↗</button>
+            </div>
+
+            <div class="arch-card">
+              <div>
+                <div class="card-title">USE TOOLPROBE AS AN MCP SERVER (/MCP)</div>
+                <p class="card-desc">Paste into Claude Desktop, Cursor, or any MCP agent so it can verify servers before calling them.</p>
+                <pre id="mcp-config-snippet" class="code-pre"></pre>
+              </div>
+              <button onclick="copyMcpConfig()" id="copy-btn" class="btn-studio" style="width:100%;">COPY MCP CONFIG</button>
+            </div>
+          </div>
+
+          <details class="section-fold" style="margin-top:14px;">
+            <summary>LOCAL STDIO COMMAND SANDBOX (SELF-HOSTED MODE)</summary>
+            <div class="fold-body">
+              <p class="card-desc" style="margin-top:0;">Runs open-source stdio servers inside a disposable Sandcovery box with bad-input fuzzing.</p>
+              <p id="stdio-disabled-note" class="note-signal hidden">Disabled on this public demo to prevent abuse — run locally with ALLOW_CUSTOM_STDIO=true.</p>
+              <div style="display:flex; gap:8px; margin-top:10px;">
+                <input id="custom-cmd" type="text" placeholder="npx -y @modelcontextprotocol/server-everything" class="field-input" />
+                <button id="custom-cmd-btn" onclick="runCustomCmd()" class="btn-studio" style="white-space:nowrap;">TEST IN BOX ↗</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOADING / ERROR -->
+    <section id="loading-box" class="loading-panel hidden">
+      <div class="loading-row">
+        <span class="spinner"></span>
+        <span id="loading-text">Running checks…</span>
+      </div>
+      <div class="loading-sub">Disposable Sandcovery boxes + live Gemini runs take ~15–35 seconds</div>
+    </section>
+    <section id="error-box" class="error-panel hidden"></section>
+
+    <!-- BENCHMARK RESULTS (SUMMARY FIRST, TRACES COLLAPSIBLE) -->
+    <section id="benchmark-box" class="results-wrap hidden">
+      <div class="verdict-box is-ready">
+        <div class="bench-kicker">VERIFIED LIVE AGENT BENCHMARK PROOF</div>
+        <h3 id="bench-headline" class="bench-heading"></h3>
+        <div id="bench-kpi-strip" class="kpi-grid"></div>
+      </div>
+
+      <details class="section-fold" open>
+        <summary>SIDE-BY-SIDE TASK RESULTS (BEFORE VS. AFTER)</summary>
+        <div class="fold-body grid-2">
+          <div id="bench-before-col" class="bench-col is-before"></div>
+          <div id="bench-after-col" class="bench-col is-after"></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5-CHECK AUDIT REPORT (VERDICT ON TOP, HEAVY DETAILS COLLAPSED CLEANLY) -->
+    <section id="report-box" class="results-wrap hidden">
+      <div id="verdict-card" class="verdict-box">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:16px;">
+          <div style="max-width:760px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+              <span id="verdict-badge" class="badge badge-ready" style="font-size:12.5px; padding:5px 11px;">READY</span>
+              <span id="score-badge" class="badge"></span>
+              <span id="report-target" class="mono" style="font-size:13.5px; word-break:break-all;"></span>
+            </div>
+            <p id="report-ai-summary" style="margin-top:12px; font-size:13px; color:var(--ink-secondary); line-height:1.6;"></p>
+          </div>
+          <div class="mono" style="border:1px solid var(--line); background:var(--ground); padding:11px 14px; font-size:10.5px; color:var(--ink-muted); min-width:210px;">
+            <div>DURATION &nbsp;<span id="meta-duration" style="color:var(--ink);"></span></div>
+            <div style="margin-top:4px;">TOOLS &nbsp;&nbsp;&nbsp;&nbsp;<span id="meta-tools" style="color:var(--ink);"></span></div>
+            <div style="margin-top:4px;">SERVER &nbsp;&nbsp;&nbsp;<span id="meta-server" style="color:var(--ink);"></span></div>
+          </div>
+        </div>
+        <div id="telemetry-strip" class="telemetry-pills"></div>
+      </div>
+
+      <details id="collisions-box" class="section-fold hidden" open>
+        <summary style="color:var(--signal);">TOOL-CONFUSION MATRIX — COLLIDING TOOLS DETECTED</summary>
+        <div class="fold-body">
+          <div id="collisions-list" class="grid-2"></div>
+        </div>
+      </details>
+
+      <details class="section-fold">
+        <summary id="checks-fold-title">5-CHECK BREAKDOWN &amp; RAW PROOF</summary>
+        <div class="fold-body">
+          <div id="checks-grid" class="grid-2"></div>
+        </div>
+      </details>
+
+      <details class="section-fold">
+        <summary>ACTIONABLE FIXES, README BADGE &amp; DROP-IN JSON PATCH</summary>
+        <div class="fold-body grid-2">
+          <div class="arch-card">
+            <div>
+              <div class="card-top-row">
+                <span class="card-title">RECOMMENDED FIXES &amp; BADGE</span>
+                <button onclick="copyBadge()" id="copy-badge-btn" class="btn-studio" style="padding:5px 10px; font-size:10px;">COPY BADGE</button>
+              </div>
+              <ul id="fixes-list" class="fixes-ul"></ul>
+            </div>
+            <pre id="badge-md" class="code-pre"></pre>
+          </div>
+
+          <div class="arch-card">
+            <div>
+              <div class="card-top-row">
+                <span class="card-title">DROP-IN REWRITTEN MANIFEST PATCH</span>
+                <button onclick="copyPatch()" id="copy-patch-btn" class="btn-studio" style="padding:5px 10px; font-size:10px;">COPY PATCH</button>
+              </div>
+              <pre id="patch-json" class="code-pre"></pre>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    let currentTab = 'benchmark';
+    let isBusy = false;
+
+    function setStep(activeIdx) {
+      ['step-reason', 'step-connect', 'step-act', 'step-prove'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', i <= activeIdx);
+      });
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['benchmark', 'demos', 'wellknown', 'custom'].forEach(t => {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      });
+      if (tab === 'wellknown' && !document.getElementById('wk-results').innerHTML.trim()) {
+        searchWellknown();
+      }
+    }
+
+    async function initPage() {
+      document.getElementById('mcp-config-snippet').textContent = JSON.stringify({
+        mcpServers: { toolprobe: { url: window.location.origin + '/mcp' } }
+      }, null, 2);
+
+      try {
+        const h = await (await fetch('/api/health')).json();
+        const dot = document.getElementById('healthDot');
+        const txt = document.getElementById('healthReadout');
+        if (h.sandcovery_configured && h.gemini_configured) {
+          dot.className = 'led-dot';
+          txt.textContent = `SANDCOVERY + ${String(h.gemini_model || 'GEMINI').toUpperCase()} LIVE`;
+        } else {
+          dot.className = 'led-dot signal';
+          txt.textContent = `${h.sandcovery_configured ? 'SANDCOVERY LIVE' : 'LOCAL BOX'} · ${h.gemini_configured ? 'GEMINI LIVE' : 'GEMINI OFF'}`;
+        }
+        if (!h.custom_stdio_enabled) {
+          document.getElementById('stdio-disabled-note').classList.remove('hidden');
+          document.getElementById('custom-cmd').disabled = true;
+          const btn = document.getElementById('custom-cmd-btn');
+          btn.disabled = true;
+          btn.textContent = 'LOCAL ONLY';
+        }
+      } catch (e) {}
+
+      try {
+        const demos = await (await fetch('/api/demos')).json();
+        document.getElementById('demo-cards').innerHTML = demos.map(d => {
+          const badgeCls = d.expected_verdict === 'NOT_READY' ? 'badge-fail' : d.expected_verdict === 'NEEDS_FIXES' ? 'badge-warn' : 'badge-ready';
+          return `
+            <div class="arch-card">
+              <div>
+                <div class="card-top-row">
+                  <span class="card-title">${escapeHtml(d.name)}</span>
+                  <span class="badge ${badgeCls}">${escapeHtml(d.expected_verdict)}</span>
+                </div>
+                <p class="card-desc">${escapeHtml(d.description)}</p>
+              </div>
+              <button data-demo-id="${escapeHtml(d.id)}" onclick="runAudit('demo_sandbox', this.dataset.demoId)" class="audit-trigger btn-studio primary" style="width:100%;">
+                <span>RUN 5-CHECK AUDIT ↗</span>
+              </button>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {}
+
+      // Support direct links from Landing Page Frame 03
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      const url = params.get('url');
+      const run = params.get('run');
+      if (url) {
+        switchTab('custom');
+        document.getElementById('custom-url').value = url;
+        runAudit('remote_url', url);
+      } else if (tab && ['benchmark', 'demos', 'wellknown', 'custom'].includes(tab)) {
+        switchTab(tab);
+      } else if (run === 'benchmark') {
+        switchTab('benchmark');
+        runBenchmark();
+      }
+    }
+
+    function setBusy(busy, msg) {
+      isBusy = busy;
+      document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = busy);
+      document.getElementById('loading-box').classList.toggle('hidden', !busy);
+      if (msg) document.getElementById('loading-text').textContent = msg;
+    }
+
+    async function runBenchmark() {
+      if (isBusy) return;
+      const useSandcovery = document.getElementById('toggle-sandcovery').checked;
+      document.getElementById('error-box').classList.add('hidden');
+      document.getElementById('report-box').classList.add('hidden');
+      document.getElementById('benchmark-box').classList.add('hidden');
+      setBusy(true, `Running 5 live Gemini tasks on messy-shop-mcp (BEFORE) & fixed-shop-mcp (AFTER) in ${useSandcovery ? 'Sandcovery boxes' : 'isolated sandboxes'}…`);
+      setStep(0);
+      const t1 = setTimeout(() => setStep(1), 1500);
+      const t2 = setTimeout(() => setStep(2), 5000);
+      try {
+        const resp = await fetch('/api/benchmark', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ use_sandcovery: useSandcovery })
+        });
+        const data = await resp.json();
+        clearTimeout(t1); clearTimeout(t2);
+        if (!resp.ok) throw new Error(data.detail || 'Benchmark failed');
+        setStep(3);
+        renderBenchmark(data);
+      } catch (err) {
+        clearTimeout(t1); clearTimeout(t2);
+        const errBox = document.getElementById('error-box');
+        errBox.textContent = 'BENCHMARK ERROR: ' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function renderBenchmarkColumn(run, isAfter) {
+      const sb = run.sandbox || {};
+      const sbNote = sb.execution_mode === 'sandcovery_ephemeral_box'
+        ? `SANDCOVERY BOX ${sb.sandbox_id || ''} (${sb.provider || 'cloud'}) · DESTROYED: ${sb.destroyed ? 'YES' : 'TTL'}`
+        : 'ISOLATED LOCAL SUBPROCESS';
+      const tasksHtml = run.tasks.map(t => {
+        const badge = t.passed
+          ? `<span class="badge badge-ready">PASS${t.recovered_from_error ? ' · RECOVERED' : ''}</span>`
+          : `<span class="badge badge-fail">FAIL</span>`;
+        const stepsHtml = (t.steps || []).map(st => `
+          <div class="trace-step ${st.is_error ? 'is-err' : ''}">
+            <div>Turn ${st.turn}: ${escapeHtml(st.tool_name)}(${escapeHtml(JSON.stringify(st.arguments))}) → ${st.is_error ? 'ERROR' : 'OK'} (${st.response_chars} chars)</div>
+            <div style="color:var(--ink-muted); margin-top:4px;">${escapeHtml(st.response_preview)}</div>
+          </div>
+        `).join('');
+        return `
+          <div class="task-item">
+            <div class="task-head">
+              <div class="task-prompt">${escapeHtml(t.task_id)}: ${escapeHtml(t.prompt)}</div>
+              <div style="flex-shrink:0;">${badge}</div>
+            </div>
+            <div class="task-meta">TURNS ${t.turns_used} · TOKENS ~${t.response_tokens}${t.failure_reason ? ` · <span class="task-fail-reason">${escapeHtml(t.failure_reason)}</span>` : ''}</div>
+            <details class="trace-details">
+              <summary>INSPECT TOOL CALL TRACE (${t.steps.length})</summary>
+              <div>${stepsHtml || '<div class="trace-step">No tool calls made.</div>'}</div>
+              <div class="trace-step"><strong>FINAL ANSWER:</strong> ${escapeHtml(t.final_answer)}</div>
+            </details>
+          </div>
+        `;
+      }).join('');
+      return `
+        <div class="card-top-row">
+          <h4 class="card-title" style="color:${isAfter ? 'var(--ink)' : 'var(--signal)'};">${escapeHtml(run.server_label)}</h4>
+          <span class="badge ${isAfter ? 'badge-ready' : 'badge-fail'}">${run.readiness_score}/100</span>
+        </div>
+        <div class="mono" style="margin-top:6px; font-size:10px; color:var(--ink-muted);">${escapeHtml(sbNote)}</div>
+        <div style="margin-top:12px;">
+          <div style="display:flex; justify-content:space-between; font-family:var(--mono); font-size:10.5px;">
+            <span style="color:var(--ink-secondary);">TASK SUCCESS RATE</span>
+            <span style="font-weight:600;">${run.tasks_passed}/${run.tasks_total} (${run.success_rate_pct}%)</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill ${isAfter ? '' : 'is-fail'}" style="width:${run.success_rate_pct}%;"></div></div>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><div class="mini-stat-lbl">ERRORS</div><div class="mini-stat-val">${run.error_count}</div></div>
+          <div class="mini-stat"><div class="mini-stat-lbl">RECOVERED</div><div class="mini-stat-val">${run.recovery_count}</div></div>
+          <div class="mini-stat"><div class="mini-stat-lbl">AVG TOKENS</div><div class="mini-stat-val">~${run.avg_response_tokens_per_task}</div></div>
+        </div>
+        <div class="task-list">${tasksHtml}</div>
+      `;
+    }
+
+    function renderBenchmark(b) {
+      document.getElementById('benchmark-box').classList.remove('hidden');
+      document.getElementById('bench-headline').textContent = b.headline;
+      const scoreDelta = b.after.readiness_score - b.before.readiness_score;
+      const secondKpi = b.token_reduction_pct > 0
+        ? `<div class="kpi-label">RESPONSE CONTEXT SAVINGS</div><div class="kpi-value">-${b.token_reduction_pct}% TOKENS</div>`
+        : `<div class="kpi-label">READINESS SCORE JUMP</div><div class="kpi-value">${b.before.readiness_score} → ${b.after.readiness_score} <span style="font-size:13px; color:var(--ink-secondary);">(+${scoreDelta})</span></div>`;
+      document.getElementById('bench-kpi-strip').innerHTML = `
+        <div class="kpi-cell">
+          <div class="kpi-label">TASK SUCCESS JUMP</div>
+          <div class="kpi-value">${b.before.success_rate_pct}% → ${b.after.success_rate_pct}% <span style="font-size:13px; color:var(--ink-secondary);">(${b.success_rate_delta_pct >= 0 ? '+' : ''}${b.success_rate_delta_pct}%)</span></div>
+        </div>
+        <div class="kpi-cell">${secondKpi}</div>
+        <div class="kpi-cell">
+          <div class="kpi-label">BENCHMARK ENGINE</div>
+          <div class="kpi-value-sm">${escapeHtml(b.model_used)} · ${(b.total_duration_ms / 1000).toFixed(1)}s</div>
+        </div>
+      `;
+      document.getElementById('bench-before-col').innerHTML = renderBenchmarkColumn(b.before, false);
+      document.getElementById('bench-after-col').innerHTML = renderBenchmarkColumn(b.after, true);
+      document.getElementById('benchmark-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function loadWellknownStats() {
+      try {
+        const res = await (await fetch('/api/wellknown/stats')).json();
+        if (res.ok && res.stats && res.stats.agents) {
+          const s = res.stats;
+          const bar = document.getElementById('wk-stats-bar');
+          bar.innerHTML = `<strong>WELLKNOWN LIVE INDEX:</strong> ${Number(s.agents).toLocaleString()} indexed · <strong>${Number(s.live).toLocaleString()} live</strong>`;
+          bar.classList.remove('hidden');
+        }
+      } catch (e) {}
+    }
+
+    async function searchWellknown() {
+      loadWellknownStats();
+      const q = document.getElementById('wk-query').value.trim() || 'weather';
+      const box = document.getElementById('wk-results');
+      box.innerHTML = '<div class="mono" style="font-size:11px; color:var(--ink-muted);">Querying live Wellknown MCP index…</div>';
+      try {
+        const data = await (await fetch('/api/wellknown/search?q=' + encodeURIComponent(q))).json();
+        if (data.error) { box.innerHTML = `<div class="note-signal">${escapeHtml(data.error)}</div>`; return; }
+        if (!data.servers || !data.servers.length) { box.innerHTML = '<div class="mono" style="font-size:11px; color:var(--ink-muted);">No live servers matched.</div>'; return; }
+        box.innerHTML = data.servers.map(s => `
+          <div class="arch-card">
+            <div>
+              <div class="card-top-row">
+                <span class="card-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.name)}</span>
+                <span class="badge ${s.status === 'live' ? 'badge-ready' : 'badge-skip'}">${escapeHtml(s.status)}</span>
+              </div>
+              <p class="card-desc">${escapeHtml(s.description || 'Indexed on Wellknown')}</p>
+              <div class="mono" style="font-size:10.5px; color:var(--ink-muted); margin-top:7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.endpoint || 'No remote URL')}</div>
+            </div>
+            ${s.endpoint
+              ? `<button data-endpoint="${escapeHtml(s.endpoint)}" data-wk="${escapeHtml(s.handle || s.id)}" onclick="runAudit('remote_url', this.dataset.endpoint, this.dataset.wk)" class="audit-trigger btn-studio" style="width:100%;">AUDIT USABILITY (READ-ONLY) ↗</button>`
+              : '<span class="mono" style="font-size:10px; color:var(--ink-muted);">LOCAL ENTRY</span>'}
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="note-signal">SEARCH ERROR: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function runCustomUrl() {
+      const val = document.getElementById('custom-url').value.trim();
+      const tok = document.getElementById('custom-token').value.trim() || null;
+      if (!val) return alert('Paste a remote MCP URL first');
+      runAudit('remote_url', val, null, tok);
+    }
+
+    function runCustomCmd() {
+      const val = document.getElementById('custom-cmd').value.trim();
+      if (!val) return alert('Enter a stdio MCP command first');
+      runAudit('stdio_command', val);
+    }
+
+    async function runAudit(targetType, target, wellknownId = null, authToken = null) {
+      if (isBusy) return;
+      const useSandcovery = document.getElementById('toggle-sandcovery').checked;
+      document.getElementById('error-box').classList.add('hidden');
+      document.getElementById('report-box').classList.add('hidden');
+      document.getElementById('benchmark-box').classList.add('hidden');
+      setBusy(true, targetType === 'remote_url'
+        ? `Auditing ${target} in Safe Read-Only Mode…`
+        : `Running 5-check Usability Audit on ${target} in ${useSandcovery ? 'Sandcovery box' : 'isolated sandbox'}…`);
+      setStep(0);
+      const t1 = setTimeout(() => setStep(1), 800);
+      const t2 = setTimeout(() => setStep(2), 2500);
+      try {
+        const body = { target_type: targetType, target: target, use_sandcovery: useSandcovery, wellknown_id: wellknownId };
+        if (authToken) body.auth_token = authToken;
+        const resp = await fetch('/api/audit', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        clearTimeout(t1); clearTimeout(t2);
+        if (!resp.ok) throw new Error(data.detail || 'Audit failed');
+        setStep(3);
+        renderReport(data);
+      } catch (err) {
+        clearTimeout(t1); clearTimeout(t2);
+        const errBox = document.getElementById('error-box');
+        errBox.textContent = 'AUDIT ERROR: ' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function renderReport(r) {
+      document.getElementById('report-box').classList.remove('hidden');
+      document.getElementById('verdict-card').className = 'verdict-box ' + (r.verdict === 'NOT_READY' ? 'is-fail' : r.verdict === 'READY' ? 'is-ready' : '');
+      const badge = document.getElementById('verdict-badge');
+      badge.className = 'badge ' + (r.verdict === 'READY' ? 'badge-ready' : r.verdict === 'NOT_READY' ? 'badge-fail' : 'badge-warn');
+      badge.style.fontSize = '12.5px'; badge.style.padding = '5px 11px';
+      badge.textContent = r.verdict;
+      document.getElementById('score-badge').textContent = `READINESS ${r.readiness_score}/100`;
+      document.getElementById('report-target').textContent = r.target;
+      document.getElementById('report-ai-summary').textContent = r.ai_summary || r.verdict_reason;
+      document.getElementById('meta-duration').textContent = r.total_duration_ms + ' ms';
+      document.getElementById('meta-tools').textContent = r.tools_discovered + (r.tool_names.length ? ` (${r.tool_names.slice(0, 4).join(', ')})` : '');
+      const sinfo = r.server_info || {};
+      document.getElementById('meta-server').textContent = sinfo.name ? `${sinfo.name} ${sinfo.version || ''}` : 'N/A';
+
+      const pills = [];
+      const sb = r.sandbox || {};
+      if (sb.execution_mode === 'sandcovery_ephemeral_box') {
+        pills.push(`<span class="tele-pill">SANDCOVERY BOX: ${escapeHtml(sb.sandbox_id || 'ephemeral')}</span>`);
+        if (sb.provider) pills.push(`<span class="tele-pill">PROVIDER: ${escapeHtml(sb.provider)}</span>`);
+        pills.push(`<span class="tele-pill">AUTO-DESTROYED: ${sb.destroyed ? 'YES' : 'TTL'}</span>`);
+      } else if (sb.execution_mode === 'remote_read_only_http') {
+        pills.push('<span class="tele-pill">MODE: SAFE READ-ONLY REMOTE HTTP</span>');
+      } else {
+        pills.push('<span class="tele-pill">MODE: LOCAL ISOLATED SUBPROCESS</span>');
+      }
+      if (r.wellknown && r.wellknown.queried) {
+        pills.push(`<span class="tele-pill">WELLKNOWN: ${r.wellknown.found ? escapeHtml(r.wellknown.observed_status || 'indexed') : 'not listed'}</span>`);
+      }
+      document.getElementById('telemetry-strip').innerHTML = pills.join('');
+
+      const colBox = document.getElementById('collisions-box');
+      if (r.tool_collisions && r.tool_collisions.length) {
+        colBox.classList.remove('hidden');
+        document.getElementById('collisions-list').innerHTML = r.tool_collisions.map(c => `
+          <div class="arch-card" style="padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:600; color:var(--signal);">${escapeHtml(c.tool_a)} ↔ ${escapeHtml(c.tool_b)} (${Math.round(c.similarity * 100)}% OVERLAP)</div>
+            <div class="card-desc">${escapeHtml(c.reason)}</div>
+          </div>
+        `).join('');
+      } else {
+        colBox.classList.add('hidden');
+      }
+
+      const passCount = (r.checks || []).filter(c => c.status === 'PASS').length;
+      document.getElementById('checks-fold-title').textContent = `5-CHECK BREAKDOWN & RAW PROOF (${passCount}/${r.checks.length} PASSED)`;
+
+      document.getElementById('checks-grid').innerHTML = r.checks.map(chk => {
+        const stCls = { PASS: 'badge-ready', WARN: 'badge-warn', FAIL: 'badge-fail', SKIPPED: 'badge-skip' }[chk.status] || 'badge-skip';
+        const findingsHtml = (chk.findings || []).map(f => {
+          const sevCls = f.severity === 'critical' ? 'sev-critical' : f.severity === 'warn' ? 'sev-warn' : '';
+          const evHtml = f.evidence ? `<pre class="code-pre" style="margin-top:6px; max-height:140px;">${escapeHtml(typeof f.evidence === 'string' ? f.evidence : JSON.stringify(f.evidence, null, 2))}</pre>` : '';
+          return `
+            <div class="finding-item ${sevCls}">
+              <div style="font-weight:600;">${escapeHtml(f.title)}${f.tool_name ? ` <span class="mono" style="color:var(--ink-muted);">[${escapeHtml(f.tool_name)}]</span>` : ''}</div>
+              <div style="color:var(--ink-secondary); margin-top:3px;">${escapeHtml(f.detail)}</div>
+              ${evHtml}
+            </div>
+          `;
+        }).join('');
+        return `
+          <div class="arch-card">
+            <div>
+              <div class="card-top-row">
+                <h4 class="card-title">${escapeHtml(chk.name)}</h4>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  ${chk.score !== null && chk.score !== undefined ? `<span class="mono" style="font-size:10.5px; color:var(--ink-muted);">${chk.score}/100</span>` : ''}
+                  <span class="badge ${stCls}">${chk.status}</span>
+                </div>
+              </div>
+              <p class="card-desc">${escapeHtml(chk.summary)}</p>
+              ${findingsHtml ? `<div style="margin-top:8px;">${findingsHtml}</div>` : ''}
+            </div>
+            <details class="trace-details">
+              <summary>RAW JSON PROOF</summary>
+              <pre class="code-pre">${escapeHtml(JSON.stringify(chk.raw_proof, null, 2))}</pre>
+            </details>
+          </div>
+        `;
+      }).join('');
+
+      const fixesEl = document.getElementById('fixes-list');
+      fixesEl.innerHTML = (!r.ai_fixes || !r.ai_fixes.length)
+        ? '<li style="color:var(--ink);">No fixes required — ready for autonomous AI agents.</li>'
+        : r.ai_fixes.map(f => `<li><span class="mono" style="color:var(--ink);">→</span><span>${escapeHtml(f)}</span></li>`).join('');
+      document.getElementById('badge-md').textContent = r.readme_badge_markdown || '';
+      document.getElementById('patch-json').textContent = r.suggested_manifest_patch
+        ? JSON.stringify(r.suggested_manifest_patch, null, 2)
+        : JSON.stringify(r.agent_gate_decision, null, 2);
+
+      document.getElementById('report-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function copyText(text, btnId, origLabel) {
+      const btn = document.getElementById(btnId);
+      try { await navigator.clipboard.writeText(text); } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      }
+      btn.textContent = 'COPIED ✓';
+      setTimeout(() => btn.textContent = origLabel, 1500);
+    }
+    function copyMcpConfig() { copyText(document.getElementById('mcp-config-snippet').textContent, 'copy-btn', 'COPY MCP CONFIG'); }
+    function copyBadge() { copyText(document.getElementById('badge-md').textContent, 'copy-badge-btn', 'COPY BADGE'); }
+    function copyPatch() { copyText(document.getElementById('patch-json').textContent, 'copy-patch-btn', 'COPY PATCH'); }
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+    document.getElementById('wk-query').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchWellknown(); });
+    initPage();
+  </script>
+</body>
+
+</html>

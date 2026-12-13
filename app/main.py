@@ -100,6 +100,11 @@ async def serve_index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/console", include_in_schema=False)
+async def serve_console() -> FileResponse:
+    return FileResponse(STATIC_DIR / "console.html")
+
+
 @app.get("/api/health")
 async def api_health() -> dict[str, Any]:
     return {
