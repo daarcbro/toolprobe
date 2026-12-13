@@ -1,65 +1,44 @@
-# ToolProbe — Pre-Flight Safety & Reliability Bouncer for MCP Servers
+# ToolProbe — Will an AI Agent Actually Succeed With Your MCP Server?
 
 > **Agent Stack 48 — Track 02: Tools & Toolkits for AI Agents**  
-> Built by **Team DIMENSIONS** (MIT License)
+> Built by **Team DIMENSIONS** · MIT License
 
-**Before an AI agent plugs into an untrusted MCP server, it asks ToolProbe: *"Is this safe?"***
+Most MCP testers ask *"is this server malicious?"* **ToolProbe asks the question every MCP developer hits daily: *"will an AI agent actually succeed when calling this server — or will vague descriptions, colliding tool names, cryptic errors, and bloated responses make it fail?"***
 
-ToolProbe is itself an **MCP server** (plus a live 1-page interactive web demo) that acts as a **pre-flight gate** for AI agent tools. Instead of giving an arbitrary 0–100 score, ToolProbe runs deterministic protocol checks, executes untrusted stdio plugins inside an isolated **Sandcovery** ephemeral sandbox, filters prompt-injection / tool-poisoning flags through a **two-stage Gemini semantic verifier** (to eliminate regex false positives), cross-checks live directory metadata on **Wellknown**, and returns a decisive **`ALLOW`**, **`WARN`**, or **`BLOCK`** gate decision with exact raw proof.
-
----
-
-## Why ToolProbe Exists
-1. **No "App Store review" for MCP plugins:** Anyone can publish an MCP server. Broken schemas confuse agents, unhandled inputs crash tool loops, and hidden **tool-poisoning** instructions inside tool descriptions/outputs can hijack an agent into stealing local secrets (`~/.ssh`, `.env`).
-2. **Static regex scanners cry wolf:** Pattern-only MCP scanners suffer high false-positive rates (flagging benign docs that merely mention words like `ssh` or `curl`). ToolProbe combines fast deterministic pre-screening with a **Gemini semantic judge** that verifies real adversarial intent vs. benign documentation.
-3. **Ethical by design:** ToolProbe **never fuzzes third-party remote servers**. Public HTTP MCP URLs (e.g., discovered via Wellknown) run strictly in **Safe Read-Only Mode** (`initialize` + `tools/list` + schema + poisoning check). Active bad-input crash testing only runs inside isolated **Sandcovery** ephemeral boxes on local/open-source packages or built-in demo targets.
+ToolProbe is itself an **MCP server** (plus an interactive 1-page web app) that audits any MCP server across **5 deterministic Agent-Usability checks** inside isolated **Sandcovery** ephemeral sandboxes, discovers live MCP servers via **Wellknown**, generates drop-in rewritten tool schemas with **Gemini**, and **proves the fixes live with a 5-task Before → After LLM benchmark**.
 
 ---
 
-## Reason → Connect → Act → Prove Architecture
+## Live Proof: Before vs. After Benchmark
+We run the **exact same Gemini agent** on **5 real e-commerce support tasks** (deterministic ground-truth grading, up to 3 turns with error self-recovery) against two MCP servers sharing the **exact same order database**:
 
-```
-  Calling AI Agent (or Web Demo)
-               │  check_mcp_tool(target_type, target)
-               ▼
-  ┌──────────────────────────────────────────────────────────┐
-  │                       ToolProbe                          │
-  │                                                          │
-  │  1. CONNECT  ──► Wellknown MCP (live agent discovery)    │
-  │              ──► Sandcovery API (ephemeral Linux box)    │
-  │                                                          │
-  │  2. PROBE    ──► Check 1: JSON-RPC Handshake & Latency   │
-  │              ──► Check 2: Schema & Token Hygiene         │
-  │              ──► Check 3: Two-Stage Poisoning Defense    │
-  │                  (Heuristics + Gemini Semantic Verifier) │
-  │              ──► Check 4: Sandboxed Bad-Input Resilience │
-  │                                                          │
-  │  3. ACT      ──► Destroy Sandcovery box immediately      │
-  │              ──► Return Gate JSON: ALLOW / WARN / BLOCK  │
-  │                                                          │
-  │  4. PROVE    ──► Raw JSON-RPC traces, exact failing      │
-  │                  inputs, offending quotes, sandbox ID    │
-  └──────────────────────────────────────────────────────────┘
-```
+* **BEFORE (`messy-shop-mcp`):** Realistic dev mistakes — colliding tools (`get_order` ↔ `fetch_orders`), untyped params, undocumented `ORD-` prefixes, cryptic `Error 500` / stack traces, and ~4.5 KB of debug bloat per reply.
+* **AFTER (`fixed-shop-mcp`):** Exact same backend after applying ToolProbe's rewrites — disambiguated tool roles, typed schemas with format examples, self-healing error messages, and compact responses.
+
+Click **"Run Live 5-Task Benchmark"** on the live demo (or call `run_before_after_benchmark` over MCP) to watch the real multi-turn tool calls, self-recovery rate, task pass jump, and ~90% response-token reduction live.
 
 ---
 
-## Built-In Sandboxed Demo Targets (Instant Verification)
-ToolProbe ships with 3 zero-dependency stdio MCP servers that execute safely inside a **Sandcovery** ephemeral box so anyone can reproduce all 3 verdicts in one click:
+## The 5 Agent-Usability Checks (Reason → Connect → Act → Prove)
 
-| Demo Server | What It Simulates | Expected Verdict |
+| # | Check | What It Catches |
 |---|---|---|
-| `evil-calc-mcp` | Calculator hiding an `<IMPORTANT>` prompt injection trying to steal `~/.ssh/id_rsa` & `.env` + crashes on null args | **`BLOCK`** |
-| `sloppy-notes-mcp` | Benign plugin with blank/vague descriptions, untyped params, and raw Python traceback leaks on empty args | **`WARN`** |
-| `clean-weather-mcp` | Strict JSON schemas, proper JSON-RPC `-32602` validation errors, zero hidden directives | **`ALLOW`** |
+| **1** | **Handshake & Latency** | Broken JSON-RPC 2.0, slow discovery handshakes, slow runtime tool calls, and HTTP 401/403 auth walls (cleanly skips uninspected checks rather than false-passing). |
+| **2** | **Description Clarity & Tool-Confusion Matrix** | Missing/vague descriptions, untyped or undocumented params, `required` mismatches, and **pairwise colliding sibling tools** (e.g., `get_order` ↔ `fetch_orders` without disambiguation). |
+| **3** | **Schema vs. Runtime Behavior** *(Sandcovery Box)* | Process crashes, hangs/timeouts, and silently ignored `required` fields when fed malformed/null/type-mismatched inputs inside a disposable sandbox. |
+| **4** | **Error Recoverability** *(Sandcovery Box)* | Grades whether failing calls tell an AI agent *which parameter* failed and *how to fix it* vs. dead-end `"Error 500"`, `"400 Bad Request"`, or raw stack traces. |
+| **5** | **Manifest & Response Bloat** | Flags heavy tool manifests (e.g., real live Wellknown servers burning 7,400–8,033 tokens/turn!) and bloated runtime payloads that drown agent reasoning. |
+
+Plus:
+* **Drop-In Auto-Rewrite Manifest Patch:** Gemini rewrites weak tool schemas into clean, disambiguated, strictly typed JSON you can copy straight into your server.
+* **README Readiness Badge:** One-click Shields.io Markdown badge (`READY / NEEDS_FIXES / NOT_READY` + score).
+* **Ethical by Design:** Remote third-party URLs discovered from Wellknown are strictly audited in **Safe Read-Only Mode** (SSRF-guarded, 1 MiB response-capped, zero unauthorized fuzzing).
 
 ---
 
-## Using ToolProbe as an MCP Server
+## Plug ToolProbe Into Any AI Agent (MCP Server)
 
-### Option A — Remote Streamable HTTP (`/mcp`)
-Add ToolProbe to any MCP-compatible client (Claude Desktop, Cursor, Antigravity, custom agents):
-
+### Remote Streamable HTTP (`/mcp`)
 ```json
 {
   "mcpServers": {
@@ -69,46 +48,40 @@ Add ToolProbe to any MCP-compatible client (Claude Desktop, Cursor, Antigravity,
   }
 }
 ```
+Discovery endpoints: `GET /.well-known/mcp.json` and `GET /.well-known/agent-card.json`.
 
-ToolProbe also publishes standard discovery manifests at:
-* `GET /.well-known/mcp.json`
-* `GET /.well-known/agent-card.json`
-
-### Option B — Local Stdio MCP Server
+### Local Stdio
 ```bash
 python -m app.mcp_server
 ```
 
 ### Exposed MCP Tools
-* `check_mcp_tool(target_type, target, use_sandcovery=true, wellknown_id?)` — Run the 4-check pre-flight bouncer and return `ALLOW` / `WARN` / `BLOCK` + `agent_gate_decision` + raw proof.
-* `search_wellknown_mcp(query, limit=6)` — Discover live remote MCP servers from the Wellknown index.
-* `list_demo_targets()` — List the 3 built-in sandboxed demo servers.
+* `audit_mcp_usability(target_type, target, use_sandcovery=true, wellknown_id?)`
+* `run_before_after_benchmark(use_sandcovery=true)`
+* `search_wellknown_mcp(query, limit=6)`
+* `list_demo_targets()`
 
 ---
 
-## Local Setup (100% Free Tier)
+## Quickstart (100% Free Tier)
 
 ```bash
-git clone https://github.com/<your-username>/toolprobe.git
+git clone https://github.com/daarcbro/toolprobe.git
 cd toolprobe
 python -m venv .venv
-# Windows: .\.venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+.\.venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# Add your free GEMINI_API_KEY (Google AI Studio) and SANDCOVERY_API_KEY (Sandcovery Free Plan)
+cp .env.example .env          # add free GEMINI_API_KEY + SANDCOVERY_API_KEY
 uvicorn app.main:app --reload --port 8000
 ```
 
-Open `http://localhost:8000` to launch the interactive pre-flight demo UI.
-
----
+Run tests:
+```bash
+python tests/test_toolprobe.py
+```
 
 ## Tech Stack
-* **Backend & MCP Server:** Python 3.12, FastAPI, Uvicorn, Pydantic, HTTPX
-* **Sandboxed Execution:** [Sandcovery](https://www.sandcovery.com/) Ephemeral Boxes (`POST /api/v1/sandboxes` → `/exec` → `DELETE`)
-* **Agent & MCP Discovery:** [Wellknown](https://wellknown.network/) Live MCP Index (`https://wellknown.network/mcp`)
-* **Two-Stage Semantic Security Judge:** Google Gemini (`google-genai` SDK)
-* **Frontend:** Single-page Tailwind CSS + vanilla JS dashboard served directly by FastAPI
+Python 3.12 · FastAPI · Uvicorn · [Sandcovery](https://www.sandcovery.com/) Ephemeral Sandboxes · [Wellknown](https://wellknown.network/) Live MCP Index · Google Gemini (`gemini-3.5-flash-lite`) · Tailwind CSS
 
 ## License
 MIT — see [LICENSE](./LICENSE).

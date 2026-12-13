@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ToolProbe — Pre-Flight Safety Bouncer for MCP Servers</title>
+  <title>ToolProbe — Will an AI Agent Actually Succeed With Your MCP Server?</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background: #070B14; color: #E5E7EB; font-family: Inter, system-ui, -apple-system, sans-serif; }
-    .glass { background: rgba(17, 24, 39, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); backdrop-filter: blur(12px); }
+    .glass { background: rgba(17, 24, 39, 0.74); border: 1px solid rgba(148, 163, 184, 0.16); backdrop-filter: blur(12px); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
     @keyframes pulseBorder { 0%,100% { border-color: rgba(99,102,241,.4); } 50% { border-color: rgba(56,189,248,.95); } }
     .running-pulse { animation: pulseBorder 1.2s infinite; }
@@ -17,32 +17,30 @@
   <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
     <!-- Header -->
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-slate-800/80">
-      <div>
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-bold text-lg">TP</div>
-          <div>
-            <h1 class="text-2xl font-bold tracking-tight text-white">ToolProbe</h1>
-            <p class="text-xs uppercase tracking-widest text-indigo-300 font-medium">Pre-Flight Safety & Reliability Bouncer for AI Agent Tools</p>
-          </div>
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-bold text-lg">TP</div>
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-white">ToolProbe <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 align-middle ml-1">v2</span></h1>
+          <p class="text-xs uppercase tracking-widest text-indigo-300 font-medium">Agent-Usability &amp; Task-Success Auditor for MCP Servers</p>
         </div>
       </div>
       <div class="flex flex-wrap gap-2 text-xs">
         <span id="pill-sandcovery" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Sandcovery: checking…</span>
-        <span id="pill-gemini" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Gemini Judge: checking…</span>
+        <span id="pill-gemini" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Gemini: checking…</span>
         <span class="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300">Wellknown MCP: Live</span>
         <a href="/.well-known/mcp.json" target="_blank" class="px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 hover:bg-indigo-500/25 transition">/.well-known/mcp.json ↗</a>
       </div>
     </header>
 
-    <!-- Plain-English Hero -->
+    <!-- Hero -->
     <section class="mt-6 glass rounded-2xl p-5 sm:p-6">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="max-w-3xl">
           <h2 class="text-lg sm:text-xl font-semibold text-white">
-            Before an AI agent plugs into an unknown MCP server, it asks ToolProbe: <span class="text-indigo-300">"Is this safe?"</span>
+            Don't just ask <em>"is this MCP server malicious?"</em> — ask <span class="text-indigo-300">"will an AI agent actually succeed with it?"</span>
           </h2>
           <p class="mt-1.5 text-sm text-slate-300 leading-relaxed">
-            ToolProbe spins up a disposable <strong class="text-white">Sandcovery</strong> sandbox, runs handshake, schema, two-stage tool-poisoning (heuristics + <strong class="text-white">Gemini</strong> false-positive filter), and bad-input crash checks, then returns a decisive <span class="text-emerald-300 font-semibold">ALLOW</span>, <span class="text-amber-300 font-semibold">WARN</span>, or <span class="text-rose-300 font-semibold">BLOCK</span> verdict with exact raw proof.
+            ToolProbe audits MCP servers in disposable <strong class="text-white">Sandcovery</strong> sandboxes across <strong class="text-white">5 agent-ergonomics checks</strong> (handshake/latency, tool-confusion matrix, schema-vs-behavior fuzzing, error recoverability, context bloat), generates drop-in schema rewrites, and <strong class="text-emerald-300">proves fixes live with a 5-task Before → After LLM benchmark</strong>.
           </p>
         </div>
         <div class="flex items-center gap-1.5 text-xs mono shrink-0">
@@ -57,56 +55,73 @@
       </div>
     </section>
 
-    <!-- Target Selector Tabs -->
+    <!-- Main Control Tabs -->
     <section class="mt-6 glass rounded-2xl p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div class="flex flex-wrap gap-2">
-          <button onclick="switchTab('demos')" id="tab-demos" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">1. Built-in Sandbox Demos</button>
-          <button onclick="switchTab('wellknown')" id="tab-wellknown" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">2. Discover Live via Wellknown</button>
-          <button onclick="switchTab('custom')" id="tab-custom" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">3. Custom URL / Stdio Command</button>
+          <button onclick="switchTab('benchmark')" id="tab-benchmark" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">1. Live Before → After Proof</button>
+          <button onclick="switchTab('demos')" id="tab-demos" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">2. 5-Check Sandbox Audits</button>
+          <button onclick="switchTab('wellknown')" id="tab-wellknown" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">3. Live Wellknown MCPs</button>
+          <button onclick="switchTab('custom')" id="tab-custom" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">4. Custom URL / Stdio</button>
         </div>
         <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
           <input id="toggle-sandcovery" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500" />
-          <span>Use <strong>Sandcovery</strong> Ephemeral Sandbox for stdio targets</span>
+          <span>Run stdio servers inside <strong>Sandcovery</strong> Ephemeral Box</span>
         </label>
       </div>
 
-      <!-- Tab 1: Built-in Demo Servers -->
-      <div id="panel-demos" class="mt-5">
+      <!-- Tab 1: Live 5-Task Before/After Benchmark -->
+      <div id="panel-benchmark" class="mt-5">
+        <div class="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/60 via-slate-900/90 to-emerald-950/40 border border-indigo-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="max-w-3xl">
+            <div class="text-xs font-bold uppercase tracking-wider text-indigo-300">Live End-to-End Proof (Deterministic Ground-Truth Grading)</div>
+            <h3 class="text-base sm:text-lg font-bold text-white mt-1">Run the exact same Gemini agent on 5 real e-commerce tasks — BEFORE vs. AFTER ToolProbe fixes</h3>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+              Both servers share the <strong>exact same order database</strong>. The <em>Before</em> server has realistic dev traps (colliding tools <code class="text-rose-300">get_order</code>/<code class="text-rose-300">fetch_orders</code>, undocumented <code class="text-rose-300">ORD-</code> IDs, cryptic <code class="text-rose-300">Error 500</code> replies, 4.5 KB bloat). The <em>After</em> server applies ToolProbe's schema &amp; error fixes. Watch live multi-turn tool calls, error self-recovery, task pass rate, and token savings.
+            </p>
+          </div>
+          <button onclick="runBenchmark()" class="audit-trigger shrink-0 px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition">
+            Run Live 5-Task Benchmark →
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Built-in Sandbox Usability Audits -->
+      <div id="panel-demos" class="mt-5 hidden">
         <p class="text-xs text-slate-400 mb-3">
-          Run our 3 built-in MCP plugins safely inside an isolated sandbox to verify <strong class="text-rose-300">BLOCK</strong>, <strong class="text-amber-300">WARN</strong>, and <strong class="text-emerald-300">ALLOW</strong> decisions in real time:
+          Run the full 5-check Agent-Usability Audit (including Tool-Confusion Matrix, Error Recoverability &amp; Auto-Rewrite Manifest Patch) on our 3 demo servers:
         </p>
         <div id="demo-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
       </div>
 
-      <!-- Tab 2: Wellknown Discovery -->
+      <!-- Tab 3: Live Wellknown Discovery -->
       <div id="panel-wellknown" class="mt-5 hidden">
         <div id="wk-stats-bar" class="mb-3 px-3.5 py-2 rounded-xl bg-sky-950/35 border border-sky-500/25 text-xs text-sky-200 hidden"></div>
         <div class="flex flex-col sm:flex-row gap-2">
-          <input id="wk-query" type="text" value="weather" placeholder="Search Wellknown live MCP index (e.g., weather, github, docs, finance)..." class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-400" />
+          <input id="wk-query" type="text" value="weather" placeholder="Search Wellknown live MCP index (e.g., weather, docs, github)..." class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-400" />
           <button onclick="searchWellknown()" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-semibold text-white transition">Search Wellknown</button>
-          <button onclick="runAudit('remote_url', 'https://wellknown.network/mcp', 'wellknown')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-sky-300 transition">Inspect Wellknown MCP ↗</button>
+          <button onclick="runAudit('remote_url', 'https://wellknown.network/mcp', 'wellknown')" class="audit-trigger px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-sky-300 transition">Audit Wellknown MCP ↗</button>
         </div>
         <p class="text-xs text-slate-400 mt-2">
-          Third-party remote URLs are always audited in <strong class="text-emerald-300">Safe Read-Only Mode</strong> (handshake + schema + poisoning check; zero unauthorized fuzzing).
+          Audits real internet MCP servers in <strong class="text-emerald-300">Safe Read-Only Mode</strong> (catches real-world 8,000-token manifest bloat, vague schemas, tool collisions, and HTTP 401 auth walls without unauthorized fuzzing).
         </p>
         <div id="wk-results" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </div>
 
-      <!-- Tab 3: Custom Input -->
+      <!-- Tab 4: Custom Target -->
       <div id="panel-custom" class="mt-5 hidden">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
             <div class="text-sm font-semibold text-white">Remote Streamable-HTTP MCP URL</div>
-            <p class="text-xs text-slate-400 mt-1">Non-destructive read-only pre-flight check on any remote MCP endpoint.</p>
-            <input id="custom-url" type="text" placeholder="https://wellknown.network/mcp" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
+            <p class="text-xs text-slate-400 mt-1">Safe read-only usability audit (clarity, collisions, bloat, latency) on any public MCP endpoint.</p>
+            <input id="custom-url" type="text" placeholder="https://gateway.pipeworx.io/pirate-weather/mcp" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
             <input id="custom-token" type="password" autocomplete="off" placeholder="Optional Bearer token for HTTP 401 servers (never stored)" class="mt-2 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white mono focus:outline-none focus:border-indigo-400" />
-            <button onclick="runCustomUrl()" class="audit-trigger mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white">Inspect Remote MCP URL</button>
+            <button onclick="runCustomUrl()" class="audit-trigger mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white">Audit Remote MCP URL</button>
           </div>
           <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
             <div class="text-sm font-semibold text-white">Open-Source Stdio MCP Command (Sandboxed)</div>
-            <p class="text-xs text-slate-400 mt-1">Runs inside a disposable Sandcovery box with full bad-input crash testing.</p>
-            <p id="stdio-disabled-note" class="hidden text-[11px] text-amber-300 mt-1">Disabled on this public demo to prevent abuse — clone the repo and set ALLOW_CUSTOM_STDIO=true to test your own packages.</p>
+            <p class="text-xs text-slate-400 mt-1">Runs inside a disposable Sandcovery box with full bad-input fuzzing &amp; error-recoverability testing.</p>
+            <p id="stdio-disabled-note" class="hidden text-[11px] text-amber-300 mt-1">Disabled on this public demo to prevent abuse — run locally with ALLOW_CUSTOM_STDIO=true to test your own packages.</p>
             <input id="custom-cmd" type="text" placeholder="npx -y @modelcontextprotocol/server-everything" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
             <button id="custom-cmd-btn" onclick="runCustomCmd()" class="mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-white">Test in Sandcovery Box</button>
           </div>
@@ -121,22 +136,35 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
         </svg>
-        <span id="loading-text">Spinning up isolated sandbox and running 4-check MCP bouncer…</span>
+        <span id="loading-text">Running checks…</span>
       </div>
-      <p class="text-xs text-slate-400 mt-2">Sandcovery ephemeral boxes typically spin up, execute probes, and tear down in 5–15 seconds.</p>
+      <p class="text-xs text-slate-400 mt-2">Real Sandcovery ephemeral boxes + live Gemini agent runs take ~15–35 seconds.</p>
     </section>
 
     <!-- Error Banner -->
     <section id="error-box" class="mt-6 hidden rounded-2xl p-5 bg-rose-950/60 border border-rose-500/40 text-rose-200 text-sm"></section>
 
-    <!-- Audit Report Output -->
+    <!-- BEFORE / AFTER BENCHMARK RESULTS -->
+    <section id="benchmark-box" class="mt-6 hidden space-y-5">
+      <div class="rounded-2xl p-6 bg-gradient-to-r from-rose-950/35 via-slate-900/90 to-emerald-950/45 border border-emerald-500/40">
+        <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Verified Live Agent Benchmark Proof</div>
+        <h3 id="bench-headline" class="text-lg sm:text-xl font-bold text-white mt-1"></h3>
+        <div id="bench-kpi-strip" class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div id="bench-before-col" class="glass rounded-2xl p-5 border-rose-500/30"></div>
+        <div id="bench-after-col" class="glass rounded-2xl p-5 border-emerald-500/35"></div>
+      </div>
+    </section>
+
+    <!-- 5-CHECK AUDIT REPORT OUTPUT -->
     <section id="report-box" class="mt-6 hidden space-y-5">
-      <!-- Verdict Hero -->
       <div id="verdict-card" class="rounded-2xl p-6 border">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-3 flex-wrap">
-              <span id="verdict-badge" class="px-4 py-1.5 rounded-xl text-xl font-black tracking-wide mono">ALLOW</span>
+              <span id="verdict-badge" class="px-4 py-1.5 rounded-xl text-xl font-black tracking-wide mono">READY</span>
+              <span id="score-badge" class="px-3 py-1 rounded-xl text-sm font-bold mono bg-black/40 border border-white/15 text-white"></span>
               <h3 id="report-target" class="text-lg font-semibold text-white mono break-all"></h3>
             </div>
             <p id="report-ai-summary" class="mt-3 text-sm text-slate-200 leading-relaxed max-w-4xl"></p>
@@ -147,37 +175,45 @@
             <div>Server: <span id="meta-server" class="text-white font-semibold"></span></div>
           </div>
         </div>
-
-        <!-- Sandbox & Wellknown Telemetry Strip -->
-        <div id="telemetry-strip" class="mt-4 pt-4 border-t border-white/10 flex flex-wrap gap-2 text-xs mono"></div>
+        <div id="telemetry-strip" class="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs mono"></div>
       </div>
 
-      <!-- Agent Gate JSON + Recommended Fixes -->
+      <!-- Tool-Confusion Matrix (Only shown when collisions detected) -->
+      <div id="collisions-box" class="hidden glass rounded-2xl p-5 border-amber-500/40">
+        <h4 class="text-sm font-semibold text-amber-300 uppercase tracking-wider">Tool-Confusion Matrix — Colliding Sibling Tools Detected</h4>
+        <div id="collisions-list" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- 5 Check Cards -->
+      <div id="checks-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- Auto-Rewritten Manifest Patch + Fixes -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div class="glass rounded-2xl p-5">
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider">Agent Pre-Flight Gate Decision (MCP Tool Return)</h4>
-            <span class="text-xs text-slate-400">What calling agents receive</span>
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider">Actionable Fixes &amp; README Badge</h4>
+            <button onclick="copyBadge()" id="copy-badge-btn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-white">Copy Badge MD</button>
           </div>
-          <pre id="gate-json" class="mt-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs mono text-emerald-300 overflow-x-auto"></pre>
+          <ul id="fixes-list" class="mt-3 space-y-2 text-sm text-slate-200"></ul>
+          <pre id="badge-md" class="mt-3 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] mono text-sky-300 overflow-x-auto"></pre>
         </div>
 
         <div class="glass rounded-2xl p-5">
-          <h4 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider">Actionable Fixes</h4>
-          <ul id="fixes-list" class="mt-3 space-y-2 text-sm text-slate-200"></ul>
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-sm font-semibold text-emerald-300 uppercase tracking-wider">Auto-Rewritten Tool Manifest Patch (Drop-In)</h4>
+            <button onclick="copyPatch()" id="copy-patch-btn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-white">Copy JSON Patch</button>
+          </div>
+          <pre id="patch-json" class="mt-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] mono text-emerald-300 overflow-x-auto max-h-72"></pre>
         </div>
       </div>
-
-      <!-- 4 Check Cards -->
-      <div id="checks-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
     </section>
 
     <!-- Plug Into Any AI Agent (MCP Endpoint) -->
     <section class="mt-8 glass rounded-2xl p-5 sm:p-6">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
         <div>
-          <h3 class="text-base font-semibold text-white">Plug ToolProbe Into Any AI Agent (Live MCP Server)</h3>
-          <p class="text-xs text-slate-400 mt-0.5">ToolProbe is itself an MCP server—any agent can call <code class="text-indigo-300">check_mcp_tool</code> before connecting to an untrusted plugin.</p>
+          <h3 class="text-base font-semibold text-white">Use ToolProbe Inside Any AI Coding Agent (Live MCP Server)</h3>
+          <p class="text-xs text-slate-400 mt-0.5">ToolProbe is itself an MCP server — agents call <code class="text-indigo-300">audit_mcp_usability</code> or <code class="text-indigo-300">run_before_after_benchmark</code> directly.</p>
         </div>
         <button onclick="copyMcpConfig()" id="copy-btn" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-white self-start md:self-auto">Copy MCP Config</button>
       </div>
@@ -185,32 +221,28 @@
     </section>
 
     <footer class="mt-8 pb-6 text-center text-xs text-slate-500">
-      Built for Agent Stack 48 (Track 02 — Tools &amp; Toolkits) • MIT Licensed • Powered by Sandcovery, Wellknown &amp; Gemini
+      Built for Agent Stack 48 (Track 02 — Tools &amp; Toolkits) • Team DIMENSIONS • MIT License • Powered by Sandcovery, Wellknown &amp; Gemini
     </footer>
   </div>
 
 <script>
-let currentTab = 'demos';
-let isAuditing = false;
+let currentTab = 'benchmark';
+let isBusy = false;
 
 function setStep(activeIdx) {
-  const ids = ['step-reason', 'step-connect', 'step-act', 'step-prove'];
-  ids.forEach((id, i) => {
+  ['step-reason', 'step-connect', 'step-act', 'step-prove'].forEach((id, i) => {
     const el = document.getElementById(id);
-    if (i <= activeIdx) {
-      el.className = 'px-2.5 py-1.5 rounded-lg bg-indigo-500/25 border border-indigo-400 text-indigo-200 font-semibold';
-    } else {
-      el.className = 'px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-400';
-    }
+    el.className = i <= activeIdx
+      ? 'px-2.5 py-1.5 rounded-lg bg-indigo-500/25 border border-indigo-400 text-indigo-200 font-semibold'
+      : 'px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-400';
   });
 }
 
 function switchTab(tab) {
   currentTab = tab;
-  ['demos', 'wellknown', 'custom'].forEach(t => {
+  ['benchmark', 'demos', 'wellknown', 'custom'].forEach(t => {
     document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
-    const btn = document.getElementById('tab-' + t);
-    btn.className = t === tab
+    document.getElementById('tab-' + t).className = t === tab
       ? 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white'
       : 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
   });
@@ -220,13 +252,8 @@ function switchTab(tab) {
 }
 
 async function initPage() {
-  const origin = window.location.origin;
   document.getElementById('mcp-config-snippet').textContent = JSON.stringify({
-    mcpServers: {
-      toolprobe: {
-        url: origin + "/mcp"
-      }
-    }
+    mcpServers: { toolprobe: { url: window.location.origin + "/mcp" } }
   }, null, 2);
 
   try {
@@ -238,10 +265,11 @@ async function initPage() {
       : 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300';
 
     const gmPill = document.getElementById('pill-gemini');
-    gmPill.textContent = h.gemini_configured ? `Gemini Judge: ${h.gemini_model} ✓` : 'Gemini Judge: Heuristic Fallback';
+    gmPill.textContent = h.gemini_configured ? `Gemini: ${h.gemini_model} ✓` : 'Gemini: Off';
     gmPill.className = h.gemini_configured
       ? 'px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
       : 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300';
+
     if (!h.custom_stdio_enabled) {
       document.getElementById('stdio-disabled-note').classList.remove('hidden');
       const cmdInput = document.getElementById('custom-cmd');
@@ -254,11 +282,10 @@ async function initPage() {
 
   try {
     const demos = await (await fetch('/api/demos')).json();
-    const container = document.getElementById('demo-cards');
-    container.innerHTML = demos.map(d => {
-      const badgeCls = d.expected_verdict === 'BLOCK'
+    document.getElementById('demo-cards').innerHTML = demos.map(d => {
+      const badgeCls = d.expected_verdict === 'NOT_READY'
         ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-        : d.expected_verdict === 'WARN'
+        : d.expected_verdict === 'NEEDS_FIXES'
           ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
           : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
       return `
@@ -266,17 +293,142 @@ async function initPage() {
           <div>
             <div class="flex items-center justify-between gap-2">
               <span class="font-semibold text-white text-sm">${escapeHtml(d.name)}</span>
-              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold mono border ${badgeCls}">${d.expected_verdict}</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold mono border ${badgeCls}">${escapeHtml(d.expected_verdict)}</span>
             </div>
             <p class="text-xs text-slate-400 mt-2 leading-relaxed">${escapeHtml(d.description)}</p>
           </div>
           <button data-demo-id="${escapeHtml(d.id)}" onclick="runAudit('demo_sandbox', this.dataset.demoId)" class="audit-trigger mt-4 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition">
-            Run Pre-Flight Check →
+            Run 5-Check Usability Audit →
           </button>
         </div>
       `;
     }).join('');
   } catch (e) {}
+}
+
+function setBusy(busy, msg) {
+  isBusy = busy;
+  document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = busy);
+  document.getElementById('loading-box').classList.toggle('hidden', !busy);
+  if (msg) document.getElementById('loading-text').textContent = msg;
+}
+
+async function runBenchmark() {
+  if (isBusy) return;
+  const useSandcovery = document.getElementById('toggle-sandcovery').checked;
+  document.getElementById('error-box').classList.add('hidden');
+  document.getElementById('report-box').classList.add('hidden');
+  document.getElementById('benchmark-box').classList.add('hidden');
+  setBusy(true, `Running 5 real Gemini tasks against messy-shop-mcp (BEFORE) & fixed-shop-mcp (AFTER) in ${useSandcovery ? 'Sandcovery sandboxes' : 'isolated sandboxes'}…`);
+  setStep(0);
+  const t1 = setTimeout(() => setStep(1), 1500);
+  const t2 = setTimeout(() => setStep(2), 5000);
+
+  try {
+    const resp = await fetch('/api/benchmark', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ use_sandcovery: useSandcovery })
+    });
+    const data = await resp.json();
+    clearTimeout(t1); clearTimeout(t2);
+    if (!resp.ok) throw new Error(data.detail || 'Benchmark failed');
+    setStep(3);
+    renderBenchmark(data);
+  } catch (err) {
+    clearTimeout(t1); clearTimeout(t2);
+    const errBox = document.getElementById('error-box');
+    errBox.textContent = 'Benchmark error: ' + err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderBenchmarkColumn(run, isAfter) {
+  const accent = isAfter ? 'text-emerald-300' : 'text-rose-300';
+  const barCls = isAfter ? 'bg-emerald-500' : 'bg-rose-500';
+  const sb = run.sandbox || {};
+  const sbNote = sb.execution_mode === 'sandcovery_ephemeral_box'
+    ? `Sandcovery Box ${sb.sandbox_id || ''} (${sb.provider || 'cloud'}) · Destroyed: ${sb.destroyed ? 'Yes ✓' : 'TTL'}`
+    : 'Isolated Local Subprocess';
+
+  const tasksHtml = run.tasks.map(t => {
+    const badge = t.passed
+      ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold mono">PASS${t.recovered_from_error ? ' · SELF-RECOVERED ✓' : ''}</span>`
+      : `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold mono">FAIL</span>`;
+    const stepsHtml = (t.steps || []).map(st => `
+      <div class="p-2 rounded bg-black/40 border ${st.is_error ? 'border-rose-500/35' : 'border-slate-800'} text-[11px] mono">
+        <div class="${st.is_error ? 'text-rose-300' : 'text-sky-300'}">Turn ${st.turn}: ${escapeHtml(st.tool_name)}(${escapeHtml(JSON.stringify(st.arguments))}) → ${st.is_error ? 'ERROR' : 'OK'} (${st.response_chars} chars)</div>
+        <div class="text-slate-400 mt-0.5 break-all">${escapeHtml(st.response_preview)}</div>
+      </div>
+    `).join('');
+    return `
+      <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="text-xs font-semibold text-white">${escapeHtml(t.task_id)}: ${escapeHtml(t.prompt)}</div>
+          <div class="shrink-0">${badge}</div>
+        </div>
+        <div class="text-[11px] text-slate-400">
+          Turns: <strong class="text-slate-200">${t.turns_used}</strong> · Response tokens: <strong class="text-slate-200">~${t.response_tokens}</strong>
+          ${t.failure_reason ? ` · <span class="text-rose-300">${escapeHtml(t.failure_reason)}</span>` : ''}
+        </div>
+        <details class="text-[11px]">
+          <summary class="cursor-pointer text-indigo-300 hover:text-indigo-200 select-none">Inspect Live Tool Call Trace (${t.steps.length} call${t.steps.length === 1 ? '' : 's'})</summary>
+          <div class="mt-2 space-y-1.5">${stepsHtml || '<div class="text-slate-500">No tool calls made.</div>'}</div>
+          <div class="mt-2 p-2 rounded bg-slate-950 text-slate-300"><strong>Agent Final Answer:</strong> ${escapeHtml(t.final_answer)}</div>
+        </details>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="flex items-center justify-between gap-2">
+      <h4 class="font-bold text-base ${accent}">${escapeHtml(run.server_label)}</h4>
+      <span class="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs mono text-white">Readiness: ${run.readiness_score}/100</span>
+    </div>
+    <div class="mt-2 text-[11px] mono text-slate-400">${escapeHtml(sbNote)}</div>
+    <div class="mt-3">
+      <div class="flex justify-between text-xs mb-1">
+        <span class="text-slate-300">Agent Task Success Rate</span>
+        <span class="font-bold mono ${accent}">${run.tasks_passed}/${run.tasks_total} (${run.success_rate_pct}%)</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+        <div class="h-full ${barCls}" style="width: ${run.success_rate_pct}%"></div>
+      </div>
+    </div>
+    <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs mono">
+      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Errors Hit</div><div class="text-white font-bold">${run.error_count}</div></div>
+      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Self-Recovered</div><div class="text-emerald-300 font-bold">${run.recovery_count}</div></div>
+      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Avg Resp Tokens</div><div class="text-sky-300 font-bold">~${run.avg_response_tokens_per_task}</div></div>
+    </div>
+    <div class="mt-4 space-y-2.5">${tasksHtml}</div>
+  `;
+}
+
+function renderBenchmark(b) {
+  document.getElementById('benchmark-box').classList.remove('hidden');
+  document.getElementById('bench-headline').textContent = b.headline;
+  const scoreDelta = b.after.readiness_score - b.before.readiness_score;
+  const secondKpi = b.token_reduction_pct > 0
+    ? `<div class="text-[11px] uppercase text-slate-400">Response Context Savings</div><div class="text-2xl font-black mono text-sky-300 mt-0.5">-${b.token_reduction_pct}% tokens</div>`
+    : `<div class="text-[11px] uppercase text-slate-400">Readiness Score Jump</div><div class="text-2xl font-black mono text-sky-300 mt-0.5">${b.before.readiness_score} → ${b.after.readiness_score} <span class="text-sm">(+${scoreDelta})</span></div>`;
+  document.getElementById('bench-kpi-strip').innerHTML = `
+    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
+      <div class="text-[11px] uppercase text-slate-400">Task Success Jump</div>
+      <div class="text-2xl font-black mono text-emerald-300 mt-0.5">${b.before.success_rate_pct}% → ${b.after.success_rate_pct}% <span class="text-sm">(${b.success_rate_delta_pct >= 0 ? '+' : ''}${b.success_rate_delta_pct}%)</span></div>
+    </div>
+    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
+      ${secondKpi}
+    </div>
+    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
+      <div class="text-[11px] uppercase text-slate-400">Live Benchmark Engine</div>
+      <div class="text-sm font-bold mono text-white mt-1.5">${escapeHtml(b.model_used)} · ${(b.total_duration_ms / 1000).toFixed(1)}s</div>
+    </div>
+  `;
+  document.getElementById('bench-before-col').innerHTML = renderBenchmarkColumn(b.before, false);
+  document.getElementById('bench-after-col').innerHTML = renderBenchmarkColumn(b.after, true);
+  document.getElementById('benchmark-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function loadWellknownStats() {
@@ -286,7 +438,7 @@ async function loadWellknownStats() {
       const s = res.stats;
       const unverified = (s.unavailable || 0) + (s.unknown || 0);
       const bar = document.getElementById('wk-stats-bar');
-      bar.innerHTML = `<strong>Wellknown Live Index:</strong> ${Number(s.agents).toLocaleString()} indexed agents · <span class="text-emerald-300">${Number(s.live).toLocaleString()} live</span> · <span class="text-amber-300">${Number(unverified).toLocaleString()} unavailable/unknown</span> · ${Number(s.observations || 0).toLocaleString()} observations`;
+      bar.innerHTML = `<strong>Wellknown Live Index:</strong> ${Number(s.agents).toLocaleString()} indexed agents · <span class="text-emerald-300">${Number(s.live).toLocaleString()} live</span> · <span class="text-amber-300">${Number(unverified).toLocaleString()} unavailable/unknown</span>`;
       bar.classList.remove('hidden');
     }
   } catch (e) {}
@@ -304,7 +456,7 @@ async function searchWellknown() {
       return;
     }
     if (!data.servers || !data.servers.length) {
-      box.innerHTML = '<div class="text-xs text-slate-400 col-span-2">No live remote MCP servers matched that query. Try "weather", "github", or click "Inspect Wellknown MCP".</div>';
+      box.innerHTML = '<div class="text-xs text-slate-400 col-span-2">No live remote MCP servers matched that query.</div>';
       return;
     }
     box.innerHTML = data.servers.map(s => `
@@ -318,7 +470,7 @@ async function searchWellknown() {
           <div class="text-[11px] mono text-sky-300 mt-1.5 truncate">${escapeHtml(s.endpoint || 'No remote URL declared')}</div>
           ${s.status_reason ? `<div class="text-[10px] text-slate-500 mt-0.5">Wellknown observed: ${escapeHtml(s.status_reason)}</div>` : ''}
         </div>
-        ${s.endpoint ? `<button data-endpoint="${escapeHtml(s.endpoint)}" data-wk="${escapeHtml(s.handle || s.id)}" onclick="runAudit('remote_url', this.dataset.endpoint, this.dataset.wk)" class="mt-1 py-1.5 px-3 rounded-lg bg-sky-600/80 hover:bg-sky-500 text-xs font-semibold text-white transition">Inspect (Safe Read-Only) →</button>` : '<span class="text-[11px] text-slate-500">Local/non-HTTP entry</span>'}
+        ${s.endpoint ? `<button data-endpoint="${escapeHtml(s.endpoint)}" data-wk="${escapeHtml(s.handle || s.id)}" onclick="runAudit('remote_url', this.dataset.endpoint, this.dataset.wk)" class="audit-trigger mt-1 py-1.5 px-3 rounded-lg bg-sky-600/80 hover:bg-sky-500 disabled:opacity-50 text-xs font-semibold text-white transition">Audit Usability (Read-Only) →</button>` : '<span class="text-[11px] text-slate-500">Local/non-HTTP entry</span>'}
       </div>
     `).join('');
   } catch (err) {
@@ -329,7 +481,7 @@ async function searchWellknown() {
 function runCustomUrl() {
   const val = document.getElementById('custom-url').value.trim();
   const tok = document.getElementById('custom-token').value.trim() || null;
-  if (!val) return alert('Paste a remote MCP URL first (e.g. https://wellknown.network/mcp)');
+  if (!val) return alert('Paste a remote MCP URL first');
   runAudit('remote_url', val, null, tok);
 }
 
@@ -340,29 +492,21 @@ function runCustomCmd() {
 }
 
 async function runAudit(targetType, target, wellknownId = null, authToken = null) {
-  if (isAuditing) return;
-  isAuditing = true;
-  document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = true);
+  if (isBusy) return;
   const useSandcovery = document.getElementById('toggle-sandcovery').checked;
   document.getElementById('error-box').classList.add('hidden');
   document.getElementById('report-box').classList.add('hidden');
-  document.getElementById('loading-box').classList.remove('hidden');
-  document.getElementById('loading-text').textContent =
-    targetType === 'remote_url'
-      ? `Running safe read-only pre-flight check against ${target}…`
-      : `Provisioning ${useSandcovery ? 'Sandcovery ephemeral box' : 'isolated local sandbox'} & probing ${target}…`;
+  document.getElementById('benchmark-box').classList.add('hidden');
+  setBusy(true, targetType === 'remote_url'
+    ? `Auditing ${target} in Safe Read-Only Mode…`
+    : `Running 5-check Agent Usability Audit on ${target} in ${useSandcovery ? 'Sandcovery sandbox' : 'isolated sandbox'}…`);
 
   setStep(0);
   const t1 = setTimeout(() => setStep(1), 800);
   const t2 = setTimeout(() => setStep(2), 2500);
 
   try {
-    const body = {
-      target_type: targetType,
-      target: target,
-      use_sandcovery: useSandcovery,
-      wellknown_id: wellknownId
-    };
+    const body = { target_type: targetType, target: target, use_sandcovery: useSandcovery, wellknown_id: wellknownId };
     if (authToken) body.auth_token = authToken;
     const resp = await fetch('/api/audit', {
       method: 'POST',
@@ -371,21 +515,16 @@ async function runAudit(targetType, target, wellknownId = null, authToken = null
     });
     const data = await resp.json();
     clearTimeout(t1); clearTimeout(t2);
-    document.getElementById('loading-box').classList.add('hidden');
-    if (!resp.ok) {
-      throw new Error(data.detail || 'Audit request failed');
-    }
+    if (!resp.ok) throw new Error(data.detail || 'Audit failed');
     setStep(3);
     renderReport(data);
   } catch (err) {
     clearTimeout(t1); clearTimeout(t2);
-    document.getElementById('loading-box').classList.add('hidden');
     const errBox = document.getElementById('error-box');
     errBox.textContent = 'Audit error: ' + err.message;
     errBox.classList.remove('hidden');
   } finally {
-    isAuditing = false;
-    document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = false);
+    setBusy(false);
   }
 }
 
@@ -393,15 +532,16 @@ function renderReport(r) {
   document.getElementById('report-box').classList.remove('hidden');
 
   const styles = {
-    ALLOW: { card: 'bg-emerald-950/35 border-emerald-500/50', badge: 'bg-emerald-500 text-slate-950' },
-    WARN:  { card: 'bg-amber-950/35 border-amber-500/50',     badge: 'bg-amber-400 text-slate-950' },
-    BLOCK: { card: 'bg-rose-950/45 border-rose-500/60',       badge: 'bg-rose-500 text-white' }
+    READY:       { card: 'bg-emerald-950/35 border-emerald-500/50', badge: 'bg-emerald-500 text-slate-950' },
+    NEEDS_FIXES: { card: 'bg-amber-950/35 border-amber-500/50',     badge: 'bg-amber-400 text-slate-950' },
+    NOT_READY:   { card: 'bg-rose-950/45 border-rose-500/60',       badge: 'bg-rose-500 text-white' }
   }[r.verdict] || { card: 'glass', badge: 'bg-slate-700 text-white' };
 
   document.getElementById('verdict-card').className = 'rounded-2xl p-6 border ' + styles.card;
   const badge = document.getElementById('verdict-badge');
   badge.className = 'px-4 py-1.5 rounded-xl text-xl font-black tracking-wide mono ' + styles.badge;
   badge.textContent = r.verdict;
+  document.getElementById('score-badge').textContent = `Readiness: ${r.readiness_score}/100`;
 
   document.getElementById('report-target').textContent = r.target;
   document.getElementById('report-ai-summary').textContent = r.ai_summary || r.verdict_reason;
@@ -416,45 +556,41 @@ function renderReport(r) {
   if (sb.execution_mode === 'sandcovery_ephemeral_box') {
     pills.push(`<span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">Sandcovery Box: ${escapeHtml(sb.sandbox_id || 'ephemeral')}</span>`);
     if (sb.provider) pills.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">Provider: ${escapeHtml(sb.provider)}</span>`);
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Auto-Destroyed: ${sb.destroyed ? 'Yes ✓' : 'TTL ' + (sb.ttl_seconds || 180) + 's'}</span>`);
+    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Auto-Destroyed: ${sb.destroyed ? 'Yes ✓' : 'TTL'}</span>`);
   } else if (sb.execution_mode === 'remote_read_only_http') {
     pills.push(`<span class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200">Mode: Safe Read-Only Remote HTTP</span>`);
   } else {
     pills.push(`<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200">Mode: Local Isolated Subprocess</span>`);
-    if (sb.note) pills.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">${escapeHtml(sb.note)}</span>`);
   }
   if (r.wellknown && r.wellknown.queried) {
     pills.push(`<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300">Wellknown: ${r.wellknown.found ? escapeHtml(r.wellknown.observed_status || 'indexed') : 'not listed'}</span>`);
   }
-  document.getElementById('telemetry-strip').innerHTML = pills.join('');
+  document.getElementById('telemetry-strip').innerHTML = `<div class="flex flex-wrap gap-2">${pills.join('')}</div>`;
 
-  // Agent Gate JSON
-  document.getElementById('gate-json').textContent = JSON.stringify(r.agent_gate_decision, null, 2);
-
-  // Fixes
-  const fixesEl = document.getElementById('fixes-list');
-  if (!r.ai_fixes || !r.ai_fixes.length) {
-    fixesEl.innerHTML = '<li class="text-emerald-300">No fixes required — this MCP server passed all pre-flight checks cleanly.</li>';
+  // Tool-Confusion Matrix
+  const colBox = document.getElementById('collisions-box');
+  if (r.tool_collisions && r.tool_collisions.length) {
+    colBox.classList.remove('hidden');
+    document.getElementById('collisions-list').innerHTML = r.tool_collisions.map(c => `
+      <div class="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 text-xs">
+        <div class="font-bold mono text-amber-200">${escapeHtml(c.tool_a)} ↔ ${escapeHtml(c.tool_b)} (${Math.round(c.similarity * 100)}% overlap)</div>
+        <div class="text-slate-300 mt-1">${escapeHtml(c.reason)}</div>
+      </div>
+    `).join('');
   } else {
-    fixesEl.innerHTML = r.ai_fixes.map(f => `<li class="flex gap-2"><span class="text-indigo-400 font-bold">→</span><span>${escapeHtml(f)}</span></li>`).join('');
+    colBox.classList.add('hidden');
   }
 
-  // 4 Check Cards
-  const checksEl = document.getElementById('checks-grid');
-  checksEl.innerHTML = r.checks.map((chk, idx) => {
+  // 5 Checks
+  document.getElementById('checks-grid').innerHTML = r.checks.map(chk => {
     const stCls = {
       PASS: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
       WARN: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
       FAIL: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
       SKIPPED: 'bg-slate-700/50 text-slate-300 border-slate-600'
     }[chk.status] || 'bg-slate-700 text-slate-200';
-
     const findingsHtml = (chk.findings || []).map(f => {
-      const fCls = f.severity === 'critical'
-        ? 'border-rose-500/40 bg-rose-950/40'
-        : f.severity === 'warn'
-          ? 'border-amber-500/35 bg-amber-950/30'
-          : 'border-sky-500/30 bg-sky-950/25';
+      const fCls = f.severity === 'critical' ? 'border-rose-500/40 bg-rose-950/40' : f.severity === 'warn' ? 'border-amber-500/35 bg-amber-950/30' : 'border-sky-500/30 bg-sky-950/25';
       const evHtml = f.evidence ? `<pre class="mt-2 p-2 rounded bg-black/50 text-[11px] mono text-slate-300 overflow-x-auto">${escapeHtml(typeof f.evidence === 'string' ? f.evidence : JSON.stringify(f.evidence, null, 2))}</pre>` : '';
       return `
         <div class="p-3 rounded-xl border ${fCls} text-xs space-y-1">
@@ -464,45 +600,54 @@ function renderReport(r) {
         </div>
       `;
     }).join('');
-
     return `
       <div class="glass rounded-2xl p-5 flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between gap-2">
             <h4 class="font-semibold text-white text-sm">${escapeHtml(chk.name)}</h4>
-            <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold mono border ${stCls}">${chk.status}</span>
+            <div class="flex items-center gap-1.5">
+              ${chk.score !== null && chk.score !== undefined ? `<span class="text-xs mono text-slate-400">${chk.score}/100</span>` : ''}
+              <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold mono border ${stCls}">${chk.status}</span>
+            </div>
           </div>
           <p class="mt-2 text-xs text-slate-300 leading-relaxed">${escapeHtml(chk.summary)}</p>
           ${findingsHtml ? `<div class="mt-3 space-y-2">${findingsHtml}</div>` : ''}
         </div>
         <details class="mt-4 pt-3 border-t border-slate-800/80 text-xs">
-          <summary class="cursor-pointer text-indigo-300 hover:text-indigo-200 select-none">View Raw JSON Proof (${chk.duration_ms} ms)</summary>
+          <summary class="cursor-pointer text-indigo-300 hover:text-indigo-200 select-none">View Raw JSON Proof</summary>
           <pre class="mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] mono text-slate-300 overflow-x-auto max-h-60">${escapeHtml(JSON.stringify(chk.raw_proof, null, 2))}</pre>
         </details>
       </div>
     `;
   }).join('');
 
+  // Fixes & Badge
+  const fixesEl = document.getElementById('fixes-list');
+  fixesEl.innerHTML = (!r.ai_fixes || !r.ai_fixes.length)
+    ? '<li class="text-emerald-300">No fixes required — this MCP server is ready for autonomous AI agents.</li>'
+    : r.ai_fixes.map(f => `<li class="flex gap-2"><span class="text-indigo-400 font-bold">→</span><span>${escapeHtml(f)}</span></li>`).join('');
+  document.getElementById('badge-md').textContent = r.readme_badge_markdown || '';
+
+  // Auto-Rewritten Manifest Patch
+  document.getElementById('patch-json').textContent = r.suggested_manifest_patch
+    ? JSON.stringify(r.suggested_manifest_patch, null, 2)
+    : JSON.stringify(r.agent_gate_decision, null, 2);
+
   document.getElementById('report-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function copyMcpConfig() {
-  const text = document.getElementById('mcp-config-snippet').textContent;
-  const btn = document.getElementById('copy-btn');
-  try {
-    await navigator.clipboard.writeText(text);
-    btn.textContent = 'Copied ✓';
-  } catch (e) {
+async function copyText(text, btnId, origLabel) {
+  const btn = document.getElementById(btnId);
+  try { await navigator.clipboard.writeText(text); } catch (e) {
     const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    btn.textContent = 'Copied ✓';
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
   }
-  setTimeout(() => btn.textContent = 'Copy MCP Config', 1500);
+  btn.textContent = 'Copied ✓';
+  setTimeout(() => btn.textContent = origLabel, 1500);
 }
+function copyMcpConfig() { copyText(document.getElementById('mcp-config-snippet').textContent, 'copy-btn', 'Copy MCP Config'); }
+function copyBadge() { copyText(document.getElementById('badge-md').textContent, 'copy-badge-btn', 'Copy Badge MD'); }
+function copyPatch() { copyText(document.getElementById('patch-json').textContent, 'copy-patch-btn', 'Copy JSON Patch'); }
 
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));

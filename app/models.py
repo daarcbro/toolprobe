@@ -6,9 +6,9 @@ from pydantic import BaseModel, Field
 
 
 class Verdict(str, Enum):
-    ALLOW = "ALLOW"
-    WARN = "WARN"
-    BLOCK = "BLOCK"
+    READY = "READY"
+    NEEDS_FIXES = "NEEDS_FIXES"
+    NOT_READY = "NOT_READY"
 
 
 class CheckStatus(str, Enum):
@@ -20,8 +20,8 @@ class CheckStatus(str, Enum):
 
 class TargetType(str, Enum):
     DEMO_SANDBOX = "demo_sandbox"       # Built-in demo stdio MCP server run inside Sandcovery
-    STDIO_COMMAND = "stdio_command"     # Open-source stdio MCP command (e.g. npx/python) run inside Sandcovery
-    REMOTE_URL = "remote_url"           # Public Streamable-HTTP MCP URL (safe read-only inspection only!)
+    STDIO_COMMAND = "stdio_command"     # Open-source stdio MCP command run inside Sandcovery
+    REMOTE_URL = "remote_url"           # Public Streamable-HTTP MCP URL (safe read-only inspection)
 
 
 class AuditRequest(BaseModel):
@@ -32,9 +32,8 @@ class AuditRequest(BaseModel):
     target: str = Field(
         ...,
         description=(
-            "Demo ID (clean-weather-mcp / sloppy-notes-mcp / evil-calc-mcp), "
-            "stdio shell command (e.g. 'npx -y @modelcontextprotocol/server-everything'), "
-            "or remote Streamable-HTTP MCP URL (e.g. 'https://wellknown.network/mcp')."
+            "Demo ID (messy-shop-mcp / fixed-shop-mcp / slow-bloated-crm-mcp), "
+            "stdio command, or remote Streamable-HTTP MCP URL."
         ),
     )
     use_sandcovery: bool = Field(
@@ -43,11 +42,18 @@ class AuditRequest(BaseModel):
     )
     wellknown_id: Optional[str] = Field(
         default=None,
-        description="Optional Wellknown record ID/domain to enrich the audit with observed liveness evidence.",
+        description="Optional Wellknown handle/ID to cross-check observed liveness.",
     )
     auth_token: Optional[str] = Field(
         default=None,
-        description="Optional Bearer token for auth-gated remote MCP servers (sent only to target; never logged or returned).",
+        description="Optional Bearer token for HTTP 401/403 remote MCP servers (never stored or returned).",
+    )
+
+
+class BenchmarkRequest(BaseModel):
+    use_sandcovery: bool = Field(
+        default=True,
+        description="Execute both Before (messy) and After (fixed) MCP servers inside Sandcovery ephemeral boxes.",
     )
 
 
@@ -60,10 +66,18 @@ class Finding(BaseModel):
     suggested_fix: Optional[str] = None
 
 
+class ToolCollision(BaseModel):
+    tool_a: str
+    tool_b: str
+    similarity: float
+    reason: str
+
+
 class CheckResult(BaseModel):
     id: str
     name: str
     status: CheckStatus
+    score: Optional[int] = None  # 0..100 deterministic check score (None if SKIPPED)
     summary: str
     duration_ms: int = 0
     findings: list[Finding] = Field(default_factory=list)
@@ -96,6 +110,7 @@ class WellknownContext(BaseModel):
 
 class AuditReport(BaseModel):
     verdict: Verdict
+    readiness_score: int  # 0..100 transparent weighted average of executed checks
     verdict_reason: str
     target_type: TargetType
     target: str
@@ -106,7 +121,60 @@ class AuditReport(BaseModel):
     tool_names: list[str] = Field(default_factory=list)
     sandbox: SandboxTelemetry
     wellknown: Optional[WellknownContext] = None
+    tool_collisions: list[ToolCollision] = Field(default_factory=list)
     checks: list[CheckResult]
     ai_summary: Optional[str] = None
     ai_fixes: list[str] = Field(default_factory=list)
+    suggested_manifest_patch: Optional[list[dict[str, Any]]] = None
+    readme_badge_markdown: str = ""
     agent_gate_decision: dict[str, Any] = Field(default_factory=dict)
+
+
+class BenchmarkTaskStep(BaseModel):
+    turn: int
+    tool_name: str
+    arguments: dict[str, Any]
+    is_error: bool
+    response_chars: int
+    response_preview: str
+
+
+class BenchmarkTaskResult(BaseModel):
+    task_id: str
+    prompt: str
+    expected_summary: str
+    passed: bool
+    turns_used: int
+    had_error: bool
+    recovered_from_error: bool
+    response_tokens: int
+    final_answer: str
+    failure_reason: Optional[str] = None
+    steps: list[BenchmarkTaskStep] = Field(default_factory=list)
+
+
+class BenchmarkRunSummary(BaseModel):
+    server_id: str
+    server_label: str
+    readiness_score: int
+    verdict: Verdict
+    tasks_total: int
+    tasks_passed: int
+    success_rate_pct: int
+    error_count: int
+    recovery_count: int
+    total_response_tokens: int
+    avg_response_tokens_per_task: int
+    sandbox: SandboxTelemetry
+    tasks: list[BenchmarkTaskResult]
+
+
+class BeforeAfterBenchmarkReport(BaseModel):
+    model_used: str
+    ran_at: str
+    total_duration_ms: int
+    headline: str
+    success_rate_delta_pct: int
+    token_reduction_pct: int
+    before: BenchmarkRunSummary
+    after: BenchmarkRunSummary

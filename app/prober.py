@@ -1,7 +1,7 @@
 """Execution engines for ToolProbe:
 1. Sandcovery Ephemeral Box runner (creates isolated box -> runs probe harness -> destroys box immediately).
 2. Local isolated subprocess fallback (when Sandcovery is disabled or unavailable).
-3. Safe Read-Only Streamable-HTTP MCP prober for public remote URLs (zero fuzzing).
+3. Safe Read-Only Streamable-HTTP MCP prober for public remote URLs (SSRF-guarded, 1 MiB capped, zero fuzzing).
 """
 from __future__ import annotations
 
@@ -23,12 +23,14 @@ from urllib.parse import urlparse
 import httpx
 
 from app.analyzer import (
-    analyze_handshake,
-    analyze_poisoning,
-    analyze_resilience,
-    analyze_schemas,
-    compute_verdict,
-    generate_ai_summary_and_fixes,
+    analyze_bloat,
+    analyze_descriptions_and_confusion,
+    analyze_error_recoverability,
+    analyze_handshake_and_latency,
+    analyze_schema_vs_behavior,
+    build_readme_badge,
+    compute_readiness_verdict,
+    generate_summary_and_manifest_patch,
 )
 from app.config import (
     ALLOW_CUSTOM_STDIO,
@@ -58,7 +60,7 @@ _SANDBOX_SLOTS = asyncio.Semaphore(MAX_CONCURRENT_SANDBOXES)
 
 
 def assert_public_http_url(url: str) -> None:
-    """SSRF guard: refuse URLs that resolve to private, loopback, link-local or reserved addresses."""
+    """SSRF guard: refuse URLs resolving to private, loopback, link-local, CGNAT, or reserved addresses."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError("Remote MCP URL must be an absolute http(s) URL.")
@@ -108,7 +110,6 @@ async def _run_in_sandcovery(job: dict[str, Any]) -> tuple[dict[str, Any], Sandb
     destroyed = False
 
     async with httpx.AsyncClient(timeout=90.0) as client:
-        # 1. Create Ephemeral Box (try configured slug first, fallback to cheapest if needed)
         slug_used = SANDCOVERY_SLUG
         resp = await client.post(
             f"{SANDCOVERY_BASE_URL}/sandboxes",
@@ -134,7 +135,6 @@ async def _run_in_sandcovery(job: dict[str, Any]) -> tuple[dict[str, Any], Sandb
             raise RuntimeError(f"Sandcovery response missing sandbox id: {sb_data}")
 
         try:
-            # 2. Ship harness + job spec as base64 and execute in ONE fast exec call
             harness_b64 = base64.b64encode(HARNESS_SCRIPT.encode("utf-8")).decode("ascii")
             job_b64 = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
             cmd = (
@@ -156,7 +156,6 @@ async def _run_in_sandcovery(job: dict[str, Any]) -> tuple[dict[str, Any], Sandb
                 exec_data.get("stderr") or "",
             )
         finally:
-            # 3. Always destroy immediately so zero vCPUh is wasted
             try:
                 del_resp = await client.delete(
                     f"{SANDCOVERY_BASE_URL}/sandboxes/{sandbox_id}",
@@ -180,7 +179,6 @@ async def _run_in_sandcovery(job: dict[str, Any]) -> tuple[dict[str, Any], Sandb
 
 
 def _run_in_local_subprocess(job: dict[str, Any], note: str | None = None) -> tuple[dict[str, Any], SandboxTelemetry]:
-    """Run the exact same probe harness locally as an isolated subprocess."""
     job_b64 = base64.b64encode(json.dumps(job).encode("utf-8")).decode("ascii")
     fd, harness_path = tempfile.mkstemp(prefix="toolprobe_harness_", suffix=".py")
     try:
@@ -231,7 +229,6 @@ async def _post_capped(
     headers: dict[str, str],
     payload: dict[str, Any],
 ) -> tuple[int, dict[str, str], bytes]:
-    """Stream response up to MAX_REMOTE_RESPONSE_BYTES so a malicious server cannot OOM us."""
     async with client.stream("POST", url, headers=headers, json=payload) as resp:
         chunks = bytearray()
         async for chunk in resp.aiter_bytes():
@@ -244,7 +241,6 @@ async def _post_capped(
 
 
 async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tuple[dict[str, Any], SandboxTelemetry]:
-    """Strict non-destructive read-only inspection (initialize + tools/list ONLY) on public remote MCP URLs."""
     t0 = time.perf_counter()
     protocol_errors: list[str] = []
     init_resp = None
@@ -257,14 +253,13 @@ async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tupl
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
-        "User-Agent": "ToolProbe/0.1 (Safe Read-Only Pre-Flight Inspector)",
+        "User-Agent": "ToolProbe/2.0 (Safe Read-Only Agent Usability Auditor)",
     }
     if auth_token and auth_token.strip():
         tok = auth_token.strip()
         headers["Authorization"] = tok if tok.lower().startswith("bearer ") else f"Bearer {tok}"
 
     try:
-        # follow_redirects=False so a public URL cannot bounce us to an internal address.
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False) as client:
             status1, hdrs1, body1 = await _post_capped(
                 client,
@@ -277,7 +272,7 @@ async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tupl
                     "params": {
                         "protocolVersion": "2025-03-26",
                         "capabilities": {},
-                        "clientInfo": {"name": "ToolProbe", "version": "0.1.0"},
+                        "clientInfo": {"name": "ToolProbe", "version": "2.0.0"},
                     },
                 },
             )
@@ -300,7 +295,6 @@ async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tupl
                 if session_id:
                     call_headers["Mcp-Session-Id"] = session_id
 
-                # Send initialized notification (best-effort)
                 try:
                     await _post_capped(
                         client,
@@ -352,8 +346,8 @@ async def _run_remote_read_only(url: str, auth_token: str | None = None) -> tupl
     return probe_data, telemetry
 
 
-async def run_audit(request: AuditRequest) -> AuditReport:
-    """Execute the full Reason -> Connect -> Act -> Prove MCP pre-flight audit."""
+async def run_audit(request: AuditRequest, include_ai: bool = True) -> AuditReport:
+    """Execute the full 5-check Agent-Usability & Ergonomics audit."""
     t_total = time.perf_counter()
     is_remote = request.target_type == TargetType.REMOTE_URL
 
@@ -386,7 +380,6 @@ async def run_audit(request: AuditRequest) -> AuditReport:
                 "Custom stdio commands are disabled on this public deployment to prevent abuse. "
                 "Run ToolProbe locally with ALLOW_CUSTOM_STDIO=true to sandbox-test your own MCP packages."
             )
-        # Security guardrail: refuse arbitrary shell command execution on the local host unless inside Sandcovery!
         if not (request.use_sandcovery and SANDCOVERY_API_KEY):
             raise ValueError(
                 "Custom stdio commands must run inside an isolated Sandcovery sandbox (enable Sandcovery & configure SANDCOVERY_API_KEY)."
@@ -400,13 +393,11 @@ async def run_audit(request: AuditRequest) -> AuditReport:
         await asyncio.to_thread(assert_public_http_url, url)
         probe_data, telemetry = await _run_remote_read_only(url, auth_token=request.auth_token)
 
-    # Optional Wellknown liveness cross-check
     wellknown_ctx = await lookup_wellknown_context(request.wellknown_id)
 
     init_raw = probe_data.get("initialize_response")
     init_result = init_raw.get("result") if isinstance(init_raw, dict) and isinstance(init_raw.get("result"), dict) else {}
     server_info = init_result.get("serverInfo") if isinstance(init_result.get("serverInfo"), dict) else None
-    server_instructions = str(init_result.get("instructions") or "")
     tools_raw = probe_data.get("tools_list_response")
     tools_result = tools_raw.get("result") if isinstance(tools_raw, dict) and isinstance(tools_raw.get("result"), dict) else {}
     tools = tools_result.get("tools")
@@ -414,28 +405,28 @@ async def run_audit(request: AuditRequest) -> AuditReport:
         tools = []
     tool_names = [str(t.get("name")) for t in tools if isinstance(t, dict) and t.get("name")]
 
-    # Run all 4 Checks (if handshake failed or hit 401 auth wall, skip schema & poisoning rather than falsely passing!)
-    chk1 = analyze_handshake(probe_data)
-    handshake_completed = (
-        chk1.status != CheckStatus.FAIL
-        and not bool(probe_data.get("auth_required"))
-    )
-    chk2 = analyze_schemas(tools, handshake_ok=handshake_completed)
-    # Gemini SDK calls are blocking: run them off the event loop so concurrent visitors aren't frozen.
-    chk3 = await asyncio.to_thread(
-        analyze_poisoning, tools, probe_data.get("tool_outputs") or [], server_instructions, handshake_completed
-    )
-    chk4 = analyze_resilience(probe_data, is_remote_third_party=is_remote)
-    checks = [chk1, chk2, chk3, chk4]
+    # Run all 5 Agent-Usability Checks
+    chk1 = analyze_handshake_and_latency(probe_data)
+    handshake_ok = chk1.status != CheckStatus.FAIL and not bool(probe_data.get("auth_required"))
+    chk2, collisions = analyze_descriptions_and_confusion(tools, handshake_ok=handshake_ok)
+    chk3 = analyze_schema_vs_behavior(probe_data, is_remote_third_party=is_remote)
+    chk4 = analyze_error_recoverability(probe_data, is_remote_third_party=is_remote)
+    chk5 = analyze_bloat(tools, probe_data.get("tool_outputs") or [], handshake_ok=handshake_ok)
+    checks = [chk1, chk2, chk3, chk4, chk5]
 
-    verdict, verdict_reason, gate_decision = compute_verdict(checks, tool_names)
-    ai_summary, ai_fixes = await asyncio.to_thread(
-        generate_ai_summary_and_fixes, request.target, verdict, checks
-    )
+    verdict, readiness_score, verdict_reason, gate_decision = compute_readiness_verdict(checks, tool_names)
+    if include_ai:
+        ai_summary, ai_fixes, manifest_patch = await asyncio.to_thread(
+            generate_summary_and_manifest_patch, request.target, verdict, readiness_score, checks, tools
+        )
+    else:
+        ai_summary, ai_fixes, manifest_patch = verdict_reason, [], None
+    badge_md = build_readme_badge(verdict, readiness_score)
 
     total_ms = int((time.perf_counter() - t_total) * 1000)
     return AuditReport(
         verdict=verdict,
+        readiness_score=readiness_score,
         verdict_reason=verdict_reason,
         target_type=request.target_type,
         target=request.target,
@@ -446,8 +437,11 @@ async def run_audit(request: AuditRequest) -> AuditReport:
         tool_names=tool_names,
         sandbox=telemetry,
         wellknown=wellknown_ctx if wellknown_ctx.queried else None,
+        tool_collisions=collisions,
         checks=checks,
         ai_summary=ai_summary,
         ai_fixes=ai_fixes,
+        suggested_manifest_patch=manifest_patch,
+        readme_badge_markdown=badge_md,
         agent_gate_decision=gate_decision,
     )

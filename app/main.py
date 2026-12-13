@@ -1,7 +1,6 @@
-"""FastAPI entry point for ToolProbe (Live Web Demo + Streamable HTTP MCP Endpoint + .well-known discovery)."""
+"""FastAPI entry point for ToolProbe v2 (Agent-Usability Auditor + Live Before/After Benchmark + MCP Server)."""
 from __future__ import annotations
 
-from pathlib import Path
 import time
 from collections import defaultdict, deque
 from typing import Any
@@ -10,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 
+from app.benchmark import run_before_after_benchmark
 from app.config import (
     ALLOW_CUSTOM_STDIO,
     AUDITS_PER_MINUTE_PER_IP,
@@ -23,16 +23,17 @@ from app.config import (
 )
 from app.demo_servers import DEMO_SERVERS
 from app.mcp_server import MCP_TOOLS, SERVER_INFO, handle_mcp_jsonrpc
-from app.models import AuditReport, AuditRequest
+from app.models import AuditReport, AuditRequest, BeforeAfterBenchmarkReport, BenchmarkRequest
 from app.prober import run_audit
 from app.wellknown_client import get_wellknown_stats, search_wellknown_mcps
 
 app = FastAPI(
-    title="ToolProbe — Pre-Flight MCP Safety & Reliability Bouncer",
-    version="1.0.0",
+    title="ToolProbe — Agent-Usability & Reliability Auditor for MCP Servers",
+    version="2.0.0",
     description=(
-        "A pre-flight safety gate that AI agents call before plugging into an untrusted MCP server. "
-        "Runs isolated Sandcovery sandbox checks, Wellknown discovery, and Gemini two-stage tool-poisoning defense."
+        "Will an AI agent actually succeed with your MCP server? Audits description clarity, "
+        "tool-name collisions, schema-vs-behavior fuzzing in Sandcovery, error recoverability, "
+        "and context bloat — and proves fixes live with a 5-task Before/After LLM benchmark."
     ),
 )
 
@@ -48,11 +49,10 @@ STATIC_DIR = BASE_DIR / "static"
 _audit_hits: dict[str, deque] = defaultdict(deque)
 _global_audit_hits: deque = deque()
 _stats_cache: tuple[float, dict[str, Any]] | None = None
+_bench_cache: dict[bool, tuple[float, BeforeAfterBenchmarkReport]] = {}
 
 
 def _client_ip(request: Request) -> str:
-    # Behind a single reverse proxy (e.g., Render), the proxy appends the true client IP at the END
-    # of X-Forwarded-For; taking the last entry prevents trivial client-side header spoofing.
     fwd = request.headers.get("x-forwarded-for", "")
     if fwd:
         parts = [p.strip() for p in fwd.split(",") if p.strip()]
@@ -62,20 +62,16 @@ def _client_ip(request: Request) -> str:
 
 
 def _enforce_rate_limit(request: Request) -> None:
-    """Per-IP + global sliding-window caps with stale-key pruning (bounds RAM & protects free API quotas)."""
     now = time.monotonic()
-
-    # Global cap protects quotas even if requests rotate IPs
     while _global_audit_hits and now - _global_audit_hits[0] > 60:
         _global_audit_hits.popleft()
     if len(_global_audit_hits) >= MAX_GLOBAL_AUDITS_PER_MINUTE:
         raise HTTPException(
             status_code=429,
-            detail="Server busy (global audit rate limit reached). Please retry in a few seconds.",
+            detail="Server busy (global rate limit reached). Please retry in a few seconds.",
         )
 
     ip = _client_ip(request)
-    # Prune empty/stale IP buckets periodically so dict cannot grow unbounded
     if len(_audit_hits) > 500:
         stale = [k for k, q in _audit_hits.items() if not q or now - q[-1] > 60]
         for k in stale:
@@ -135,7 +131,7 @@ async def api_list_demos() -> list[dict[str, str]]:
 
 @app.get("/api/wellknown/search")
 async def api_wellknown_search(
-    q: str = Query(default="search", min_length=1, max_length=100),
+    q: str = Query(default="weather", min_length=1, max_length=100),
     limit: int = Query(default=8, ge=1, le=15),
 ) -> dict[str, Any]:
     return await search_wellknown_mcps(query=q, limit=limit)
@@ -164,9 +160,25 @@ async def api_run_audit(payload: AuditRequest, request: Request) -> AuditReport:
         raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
 
 
+@app.post("/api/benchmark", response_model=BeforeAfterBenchmarkReport)
+async def api_run_benchmark(payload: BenchmarkRequest, request: Request) -> BeforeAfterBenchmarkReport:
+    now = time.monotonic()
+    cached = _bench_cache.get(payload.use_sandcovery)
+    if cached and now - cached[0] < 90:
+        return cached[1]
+    _enforce_rate_limit(request)
+    try:
+        res = await run_before_after_benchmark(use_sandcovery=payload.use_sandcovery)
+        _bench_cache[payload.use_sandcovery] = (time.monotonic(), res)
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
+
+
 @app.post("/mcp")
 async def mcp_streamable_http(request: Request) -> Response:
-    """Real Streamable-HTTP MCP JSON-RPC 2.0 endpoint so AI agents can call ToolProbe directly."""
     try:
         body = await request.json()
     except Exception:
@@ -180,7 +192,11 @@ async def mcp_streamable_http(request: Request) -> Response:
             content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}},
         )
     raw_params = body.get("params")
-    if body.get("method") == "tools/call" and isinstance(raw_params, dict) and raw_params.get("name") == "check_mcp_tool":
+    if (
+        body.get("method") == "tools/call"
+        and isinstance(raw_params, dict)
+        and raw_params.get("name") in ("audit_mcp_usability", "run_before_after_benchmark")
+    ):
         try:
             _enforce_rate_limit(request)
         except HTTPException as exc:
@@ -196,20 +212,19 @@ async def mcp_streamable_http(request: Request) -> Response:
 
 @app.get("/mcp")
 async def mcp_get_not_supported() -> Response:
-    """This server does not open server-initiated SSE streams."""
     return Response(status_code=405, headers={"Allow": "POST"})
 
 
 @app.get("/.well-known/mcp.json")
 async def well_known_mcp(request: Request) -> dict[str, Any]:
-    """Standard .well-known MCP discovery manifest for Wellknown indexing & zero-config agent onboarding."""
     origin = _resolve_origin(request)
     return {
         "name": "ToolProbe",
         "version": SERVER_INFO["version"],
         "description": (
-            "Pre-flight safety & reliability bouncer for MCP servers. Returns ALLOW, WARN, or BLOCK "
-            "with raw sandbox proof before an AI agent plugs into an untrusted tool."
+            "Agent-Usability & Reliability Auditor for MCP servers. Measures description clarity, "
+            "tool collisions, schema-vs-behavior, error recoverability, and context bloat, with a "
+            "live 5-task Before/After LLM benchmark."
         ),
         "endpoint": f"{origin}/mcp",
         "transport": "streamable-http",
@@ -221,34 +236,28 @@ async def well_known_mcp(request: Request) -> dict[str, Any]:
 
 @app.get("/.well-known/agent-card.json")
 async def well_known_agent_card(request: Request) -> dict[str, Any]:
-    """A2A-compatible Agent Card for Wellknown directory registration & verification."""
     origin = _resolve_origin(request)
     return {
         "name": "ToolProbe",
         "description": (
-            "Pre-flight safety & reliability bouncer for MCP servers. Isolates untrusted plugins in "
-            "Sandcovery ephemeral sandboxes, detects hidden tool-poisoning via two-stage Gemini "
-            "verification, and returns decisive ALLOW / WARN / BLOCK gate decisions with raw proof."
+            "Will an AI agent actually succeed with your MCP server? Audits agent ergonomics "
+            "(tool confusion, error recoverability, response bloat, sandboxed fuzzing via Sandcovery) "
+            "and proves fixes with a live Before/After Gemini benchmark."
         ),
         "url": origin,
         "version": SERVER_INFO["version"],
-        "capabilities": {
-            "mcp": True,
-            "streaming": False,
-        },
-        "endpoints": [
-            {"protocol": "mcp", "transport": "streamable-http", "url": f"{origin}/mcp"},
-        ],
+        "capabilities": {"mcp": True, "streaming": False},
+        "endpoints": [{"protocol": "mcp", "transport": "streamable-http", "url": f"{origin}/mcp"}],
         "skills": [
             {
-                "id": "check_mcp_tool",
-                "name": "Pre-Flight MCP Safety Gate",
-                "description": "Audits an MCP server and returns ALLOW, WARN, or BLOCK with failing input & poisoning proof.",
+                "id": "audit_mcp_usability",
+                "name": "5-Check MCP Agent Usability Audit",
+                "description": "Scores an MCP server on handshake/latency, clarity/tool-collisions, schema-vs-behavior, error recoverability, and bloat, returning auto-rewritten schemas.",
             },
             {
-                "id": "search_wellknown_mcp",
-                "name": "Discover Live MCPs via Wellknown",
-                "description": "Searches Wellknown's live agent/MCP index for callable endpoints.",
+                "id": "run_before_after_benchmark",
+                "name": "Live 5-Task Before/After LLM Benchmark",
+                "description": "Runs Gemini on 5 real e-commerce tasks against messy vs. fixed MCP servers to prove task success jump and token savings.",
             },
         ],
     }

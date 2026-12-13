@@ -1,7 +1,7 @@
-"""ToolProbe MCP Server — exposes ToolProbe itself as a pre-flight safety gate for AI agents.
+"""ToolProbe MCP Server — exposes ToolProbe itself as an Agent-Usability Auditor over MCP.
 
 Works in BOTH transports:
-1. Streamable HTTP at POST /mcp (mounted directly in FastAPI app/main.py)
+1. Streamable HTTP at POST /mcp (mounted in app/main.py)
 2. Local stdio MCP server: `python -m app.mcp_server`
 """
 from __future__ import annotations
@@ -11,21 +11,22 @@ import json
 import sys
 from typing import Any
 
+from app.benchmark import run_before_after_benchmark
 from app.demo_servers import DEMO_SERVERS
 from app.models import AuditRequest, TargetType
 from app.prober import run_audit
 from app.wellknown_client import search_wellknown_mcps
 
-SERVER_INFO = {"name": "toolprobe-mcp", "version": "1.0.0"}
+SERVER_INFO = {"name": "toolprobe-mcp", "version": "2.0.0"}
 
 MCP_TOOLS = [
     {
-        "name": "check_mcp_tool",
+        "name": "audit_mcp_usability",
         "description": (
-            "Pre-flight safety & reliability bouncer for an MCP server. Call this BEFORE plugging an "
-            "untrusted MCP server into an AI agent. Tests handshake, schema hygiene, two-stage "
-            "tool-poisoning/prompt-injection defense, and (inside a Sandcovery ephemeral sandbox) "
-            "bad-input crash resilience. Returns a decisive ALLOW, WARN, or BLOCK verdict with raw proof."
+            "Audit whether an AI agent will actually succeed when calling an MCP server. "
+            "Tests 5 dimensions: (1) Handshake & Latency, (2) Description Clarity & Tool-Confusion Matrix, "
+            "(3) Schema vs. Runtime Behavior in a Sandcovery sandbox, (4) Error Recoverability, and "
+            "(5) Manifest & Response Bloat. Returns READY, NEEDS_FIXES, or NOT_READY plus rewritten schemas."
         ),
         "inputSchema": {
             "type": "object",
@@ -34,47 +35,61 @@ MCP_TOOLS = [
                     "type": "string",
                     "enum": ["demo_sandbox", "stdio_command", "remote_url"],
                     "description": (
-                        "Type of target: 'demo_sandbox' for built-in test servers, "
-                        "'stdio_command' to run an open-source MCP package inside a Sandcovery sandbox, "
-                        "or 'remote_url' for non-destructive read-only inspection of a public HTTP MCP endpoint."
+                        "Use 'demo_sandbox' for built-in test servers, 'stdio_command' for sandboxed local packages, "
+                        "or 'remote_url' for safe read-only inspection of a public HTTP MCP URL."
                     ),
                 },
                 "target": {
                     "type": "string",
                     "description": (
-                        "Demo ID ('evil-calc-mcp', 'sloppy-notes-mcp', 'clean-weather-mcp'), "
-                        "stdio command (e.g. 'npx -y @modelcontextprotocol/server-everything'), "
-                        "or remote MCP URL (e.g. 'https://wellknown.network/mcp')."
+                        "Demo ID ('messy-shop-mcp', 'fixed-shop-mcp', 'slow-bloated-crm-mcp'), "
+                        "stdio command, or remote MCP URL (e.g. 'https://wellknown.network/mcp')."
                     ),
                 },
                 "use_sandcovery": {
                     "type": "boolean",
-                    "description": "When true (default), executes stdio targets inside an isolated Sandcovery ephemeral box.",
+                    "description": "When true (default), runs stdio tests inside a Sandcovery ephemeral box.",
                 },
                 "wellknown_id": {
                     "type": "string",
-                    "description": "Optional Wellknown handle/ID to cross-check observed liveness.",
+                    "description": "Optional Wellknown handle/ID to attach observed liveness context.",
                 },
             },
             "required": ["target_type", "target"],
         },
     },
     {
+        "name": "run_before_after_benchmark",
+        "description": (
+            "Run the live 5-task Gemini agent benchmark comparing messy-shop-mcp (BEFORE) against "
+            "fixed-shop-mcp (AFTER ToolProbe fixes) to prove task success-rate improvement and token reduction."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "use_sandcovery": {
+                    "type": "boolean",
+                    "description": "When true (default), runs both benchmarked servers inside Sandcovery boxes.",
+                }
+            },
+        },
+    },
+    {
         "name": "search_wellknown_mcp",
         "description": (
-            "Discover live remote MCP servers from the Wellknown index (https://wellknown.network/mcp) "
-            "so you can inspect them with check_mcp_tool before connecting."
+            "Discover live remote MCP servers from Wellknown (https://wellknown.network/mcp) so you can "
+            "audit their agent ergonomics and context-token bloat with audit_mcp_usability."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Capability or keyword to search for (e.g. 'weather', 'github', 'docs').",
+                    "description": "Keyword to search in Wellknown (e.g. 'weather', 'docs', 'github').",
                 },
                 "limit": {
                     "type": "integer",
-                    "description": "Maximum number of results to return (1-15, default 6).",
+                    "description": "Maximum results to return (1–15, default 6).",
                 },
             },
             "required": ["query"],
@@ -83,8 +98,8 @@ MCP_TOOLS = [
     {
         "name": "list_demo_targets",
         "description": (
-            "List ToolProbe's built-in sandboxed demo MCP servers (clean-weather-mcp, sloppy-notes-mcp, "
-            "evil-calc-mcp) for instant reproducible ALLOW, WARN, and BLOCK testing."
+            "List ToolProbe's built-in sandboxed demo MCP servers (messy-shop-mcp, fixed-shop-mcp, "
+            "slow-bloated-crm-mcp) for instant reproducible NOT_READY, READY, and NEEDS_FIXES audits."
         ),
         "inputSchema": {
             "type": "object",
@@ -95,7 +110,6 @@ MCP_TOOLS = [
 
 
 async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
-    """Process one MCP JSON-RPC 2.0 request and return a JSON-RPC 2.0 response (or None for notifications)."""
     req_id = message.get("id")
     method = message.get("method", "")
     raw_params = message.get("params")
@@ -119,8 +133,8 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": SERVER_INFO,
                 "instructions": (
-                    "ToolProbe is a pre-flight MCP safety & reliability bouncer. Call check_mcp_tool "
-                    "before connecting your agent to an unknown MCP server. Always honor BLOCK verdicts."
+                    "ToolProbe audits whether an AI agent will succeed with an MCP server (clarity, tool collisions, "
+                    "schema-vs-behavior, error recoverability, response bloat) and provides a live 5-task Before/After benchmark."
                 ),
             },
         }
@@ -189,7 +203,7 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
                     },
                 }
 
-            if tool_name == "check_mcp_tool":
+            if tool_name == "audit_mcp_usability":
                 t_type = args.get("target_type")
                 target = args.get("target")
                 if t_type not in ("demo_sandbox", "stdio_command", "remote_url"):
@@ -215,6 +229,18 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
                 )
                 report = await run_audit(audit_req)
                 payload = report.model_dump(mode="json")
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
+                        "structuredContent": payload,
+                    },
+                }
+
+            if tool_name == "run_before_after_benchmark":
+                bench = await run_before_after_benchmark(use_sandcovery=bool(args.get("use_sandcovery", True)))
+                payload = bench.model_dump(mode="json")
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,
@@ -250,7 +276,6 @@ async def handle_mcp_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
 
 
 async def _stdio_main() -> None:
-    """Run ToolProbe as a standard local stdio MCP server."""
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
