@@ -1,659 +1,2821 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ToolProbe — Will an AI Agent Actually Succeed With Your MCP Server?</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TOOLPROBE — Agent-Usability Studio for MCP Servers</title>
+  <meta name="description" content="Prove an AI agent will actually succeed with your MCP server before shipping it." />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
   <style>
-    body { background: #070B14; color: #E5E7EB; font-family: Inter, system-ui, -apple-system, sans-serif; }
-    .glass { background: rgba(17, 24, 39, 0.74); border: 1px solid rgba(148, 163, 184, 0.16); backdrop-filter: blur(12px); }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    @keyframes pulseBorder { 0%,100% { border-color: rgba(99,102,241,.4); } 50% { border-color: rgba(56,189,248,.95); } }
-    .running-pulse { animation: pulseBorder 1.2s infinite; }
+    /* ============================================================
+       TOOLPROBE ARCHITECTURAL MONOCHROME STUDIO SYSTEM
+       Black & white precision editorial aesthetic. 0px corners.
+       Zero neon gradients. Zero blur slop. Single signal LED accent.
+       ============================================================ */
+    :root {
+      color-scheme: dark;
+      --ground: #09090b;
+      --surface: #111214;
+      --surface-2: #16171a;
+      --surface-hover: #1c1d21;
+
+      --line: #232429;
+      --line-subtle: #18191d;
+      --line-strong: #3a3c44;
+
+      --ink: #f4f4f5;
+      --ink-secondary: #a8a8b3;
+      --ink-muted: #787886;
+      --ink-faint: #4b4b56;
+
+      --invert-bg: #f4f4f5;
+      --invert-ink: #09090b;
+
+      --signal: #ff4d2e;
+
+      --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+      --topbar-h: 58px;
+      --footer-h: 36px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--ground);
+    }
+
+    body {
+      background-color: var(--ground);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-weight: 400;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    ::selection {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+    }
+
+    .hidden { display: none !important; }
+    .mono { font-family: var(--mono); }
+
+    /* Hairline architectural grid + center crosshairs */
+    .stage-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    .stage-grid::before,
+    .stage-grid::after {
+      content: '';
+      position: fixed;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.045);
+    }
+    .stage-grid::before {
+      left: 50%;
+      top: var(--topbar-h);
+      bottom: var(--footer-h);
+      width: 1px;
+    }
+    .stage-grid::after {
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1px;
+    }
+
+    /* Fixed Full-Screen 4D Particle Canvas */
+    #surfaceCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+
+    /* Tactile Cursor Reticle */
+    .pointer-reticle {
+      position: fixed;
+      width: 30px;
+      height: 30px;
+      border: 1px solid rgba(244, 244, 245, 0.28);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 60;
+      transform: translate(-50%, -50%) scale(1);
+      transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease, border-color 0.2s ease;
+      opacity: 0;
+    }
+    .pointer-reticle.visible { opacity: 1; }
+    .pointer-reticle.pressed {
+      transform: translate(-50%, -50%) scale(0.68);
+      border-color: var(--signal);
+    }
+
+    /* Quiet Edge Axis Labels */
+    .axis-label {
+      position: fixed;
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .axis-y {
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%) rotate(-90deg);
+      transform-origin: left center;
+    }
+    .axis-x {
+      bottom: calc(var(--footer-h) + 12px);
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    /* ============================================================
+       LOCKED 58PX TOP MASTHEAD
+       ============================================================ */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--topbar-h);
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: 270px 1fr auto;
+      align-items: stretch;
+    }
+
+    .brand-cell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      border-right: 1px solid var(--line);
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .brand-stack {
+      display: flex;
+      flex-direction: column;
+      line-height: 1;
+    }
+
+    .brand-wordmark {
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      color: var(--ink);
+      text-transform: uppercase;
+    }
+
+    .brand-credit {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+
+    .topbar-telemetry {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 0 22px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      overflow: hidden;
+    }
+
+    .tele-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .led-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ink);
+      flex-shrink: 0;
+    }
+    .led-dot.signal { background: var(--signal); }
+    .led-dot.dim { background: var(--ink-muted); }
+
+    .tele-dim { color: var(--ink-muted); }
+    .tele-val { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    .topbar-actions {
+      display: flex;
+      align-items: stretch;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0 18px;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-btn:hover { background: var(--surface-hover); color: var(--ink); }
+    .nav-btn-primary {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      font-weight: 600;
+    }
+    .nav-btn-primary:hover { background: #ffffff; color: var(--invert-ink); }
+
+    /* ============================================================
+       LOCKED 36PX BOTTOM INSTRUMENT BAR
+       ============================================================ */
+    .bottombar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--footer-h);
+      z-index: 50;
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .bottom-left, .bottom-center, .bottom-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .bottom-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .section-step {
+      padding: 3px 9px;
+      border: 1px solid transparent;
+      color: var(--ink-muted);
+      text-decoration: none;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      background: transparent;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .section-step:hover { color: var(--ink); border-color: var(--line); }
+    .section-step.active {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      font-weight: 600;
+    }
+
+    /* ============================================================
+       FIXED-FEEL STICKY STORY STAGE (01 4D ORB -> 02 REASON)
+       Page feels pinned in place while scrolling morphs particles
+       and smoothly cross-fades the minimal editorial frames.
+       ============================================================ */
+    .story-track {
+      position: relative;
+      height: 240vh;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .story-anchor {
+      position: absolute;
+      left: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    #heroSection { top: 0; }
+    #reasonSection { top: 120vh; }
+
+    .story-sticky {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100%;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .story-layer {
+      position: absolute;
+      inset: 0;
+      padding: calc(var(--topbar-h) + 34px) 48px calc(var(--footer-h) + 34px);
+      max-width: 1480px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      will-change: opacity, transform;
+      pointer-events: none;
+    }
+
+    .interactive-zone { pointer-events: auto; }
+    .story-layer.inactive .interactive-zone { pointer-events: none; }
+
+    /* LAYER 01: MINIMAL HERO + 4D TESSERACT ORB */
+    .hero-layer {
+      justify-content: space-between;
+    }
+
+    .hero-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 40px;
+      align-items: start;
+      padding-top: 8px;
+    }
+
+    .hero-index {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .hero-index::before {
+      content: '';
+      width: 24px;
+      height: 1px;
+      background: var(--line-strong);
+    }
+
+    .hero-headline {
+      font-family: var(--serif);
+      font-size: clamp(44px, 5.5vw, 78px);
+      font-weight: 400;
+      line-height: 1.01;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      max-width: 760px;
+    }
+    .hero-headline em {
+      font-style: italic;
+      color: var(--ink-secondary);
+    }
+
+    .hero-aside {
+      border-left: 1px solid var(--line);
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding-top: 4px;
+    }
+
+    .hero-desc {
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      line-height: 1.65;
+    }
+
+    .hero-cta-row { display: flex; gap: 0; }
+
+    .btn-studio {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 18px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--line-strong);
+      border-radius: 0;
+      background: rgba(17, 18, 20, 0.9);
+      color: var(--ink);
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-studio:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--ink);
+    }
+    .btn-studio:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .btn-studio.primary {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      border-color: var(--invert-bg);
+    }
+    .btn-studio.primary:hover:not(:disabled) {
+      background: #ffffff;
+      color: var(--invert-ink);
+    }
+    .btn-studio.flex-1 { flex: 1; }
+
+    .hero-bottom-meta {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding-bottom: 8px;
+    }
+
+    .touch-prompt {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(17, 18, 20, 0.86);
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+    }
+
+    .specimen-box {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      border: 1px solid var(--line);
+      background: rgba(17, 18, 20, 0.88);
+    }
+    .spec-cell {
+      padding: 10px 18px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .spec-cell:last-child { border-right: none; }
+    .spec-val {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+    .spec-lbl {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    /* LAYER 02: THE REASON (MINIMAL 3-ROW INDEX + FRACTURE STAGE) */
+    .reason-layer {
+      display: grid;
+      grid-template-columns: 470px 1fr;
+      gap: 56px;
+      align-items: center;
+      opacity: 0;
+    }
+
+    .spec-panel {
+      background: rgba(17, 18, 20, 0.92);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .spec-panel-head {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .spec-panel-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .spec-panel-title {
+      font-family: var(--serif);
+      font-size: 36px;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      line-height: 1.08;
+      color: var(--ink);
+    }
+    .spec-panel-title em {
+      font-style: italic;
+      color: var(--ink-secondary);
+    }
+
+    .reason-row {
+      border-bottom: 1px solid var(--line);
+      padding: 17px 24px;
+      cursor: pointer;
+      transition: background 0.16s ease;
+    }
+    .reason-row:last-of-type { border-bottom: none; }
+    .reason-row:hover, .reason-row.open { background: var(--surface-2); }
+
+    .reason-row-head {
+      display: grid;
+      grid-template-columns: 34px 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .reason-num {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+    }
+    .reason-row:hover .reason-num, .reason-row.open .reason-num { color: var(--ink); }
+
+    .reason-name {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .reason-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+    }
+    .reason-row.open .reason-meta { color: var(--ink); }
+
+    .reason-desc {
+      max-height: 0;
+      overflow: hidden;
+      opacity: 0;
+      padding-left: 44px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+      transition: max-height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s ease, margin-top 0.22s ease;
+    }
+    .reason-row:hover .reason-desc, .reason-row.open .reason-desc {
+      max-height: 68px;
+      opacity: 1;
+      margin-top: 8px;
+    }
+
+    .proof-strip {
+      border-top: 1px solid var(--line);
+      background: var(--ground);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .proof-metric {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .proof-big {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: 0.02em;
+    }
+    .proof-sub {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .sculpture-stage {
+      position: relative;
+      min-height: 500px;
+      border: 1px solid var(--line-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 18px;
+      align-self: stretch;
+    }
+
+    .stage-corner-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .specimen-tag {
+      padding: 3px 8px;
+      background: rgba(17, 18, 20, 0.9);
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+
+    /* ============================================================
+       SECTION 03: LIVE PROBE CONSOLE (SCROLLABLE WORKBENCH)
+       ============================================================ */
+    .console-section {
+      position: relative;
+      z-index: 20;
+      min-height: 100vh;
+      padding: calc(var(--topbar-h) + 42px) 48px calc(var(--footer-h) + 64px);
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+
+    .console-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .console-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+    }
+
+    .console-title {
+      font-family: var(--serif);
+      font-size: clamp(34px, 4vw, 52px);
+      font-weight: 400;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .console-title em {
+      font-style: italic;
+      color: var(--ink-secondary);
+    }
+
+    .pipeline-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+    }
+
+    .pipe-step {
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      background: rgba(17, 18, 20, 0.9);
+      color: var(--ink-muted);
+      transition: all 0.2s ease;
+    }
+    .pipe-step.active {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      border-color: var(--invert-bg);
+      font-weight: 600;
+    }
+    .pipe-arrow { color: var(--ink-faint); }
+
+    /* Architectural Console Shell */
+    .studio-panel {
+      margin-top: 24px;
+      background: rgba(17, 18, 20, 0.94);
+      border: 1px solid var(--line-strong);
+    }
+
+    .panel-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .tab-group {
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 14px 20px;
+      border: none;
+      border-right: 1px solid var(--line);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .tab-btn:hover { background: var(--surface-hover); color: var(--ink); }
+    .tab-btn.active {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      font-weight: 600;
+    }
+
+    .sandbox-toggle {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 18px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sandbox-toggle input {
+      accent-color: var(--ink);
+      width: 13px;
+      height: 13px;
+      cursor: pointer;
+    }
+
+    .panel-body {
+      padding: 24px;
+    }
+
+    /* Tab 1: Benchmark Banner */
+    .bench-cta-box {
+      border: 1px solid var(--line);
+      background: var(--ground);
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .bench-cta-copy { max-width: 680px; }
+    .bench-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .bench-heading {
+      font-family: var(--serif);
+      font-size: 30px;
+      font-weight: 400;
+      line-height: 1.15;
+      color: var(--ink);
+      margin-top: 6px;
+    }
+    .bench-sub {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-top: 8px;
+      line-height: 1.6;
+    }
+    .bench-sub code {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--ink);
+      background: var(--surface-2);
+      padding: 1px 5px;
+      border: 1px solid var(--line);
+    }
+
+    /* Grids & Cards */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .arch-card {
+      background: var(--ground);
+      border: 1px solid var(--line);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      min-width: 0;
+      transition: border-color 0.15s ease;
+    }
+    .arch-card:hover { border-color: var(--line-strong); }
+
+    .card-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .card-desc {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      margin-top: 8px;
+      line-height: 1.55;
+    }
+
+    /* Monochrome Status Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .badge-ready {
+      background: var(--invert-bg);
+      color: var(--invert-ink);
+      border-color: var(--invert-bg);
+    }
+    .badge-warn {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--ink-secondary);
+    }
+    .badge-fail {
+      background: rgba(255, 77, 46, 0.12);
+      color: var(--signal);
+      border-color: var(--signal);
+    }
+    .badge-skip {
+      background: transparent;
+      color: var(--ink-muted);
+      border-color: var(--line);
+    }
+
+    /* Inputs & Rows */
+    .input-row {
+      display: flex;
+      gap: 0;
+      flex-wrap: wrap;
+    }
+    .field-input {
+      width: 100%;
+      padding: 11px 13px;
+      background: var(--ground);
+      border: 1px solid var(--line);
+      border-radius: 0;
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .field-input::placeholder { color: var(--ink-muted); }
+    .field-input:focus { border-color: var(--ink); }
+    .field-input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .search-bar {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+    }
+
+    .stats-strip {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      background: var(--ground);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+    .stats-strip strong { color: var(--ink); }
+
+    .note-line {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    .note-line strong { color: var(--ink-secondary); }
+    .note-signal {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--signal);
+      border-left: 2px solid var(--signal);
+      padding-left: 10px;
+      margin-top: 8px;
+    }
+
+    /* Loading & Error Bars */
+    @keyframes scanPulse {
+      0%, 100% { border-color: var(--line-strong); }
+      50% { border-color: var(--ink); }
+    }
+    .loading-panel {
+      margin-top: 20px;
+      padding: 26px;
+      background: rgba(17, 18, 20, 0.96);
+      border: 1px solid var(--ink);
+      animation: scanPulse 1.3s infinite;
+      text-align: center;
+    }
+    .loading-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--ink);
+      letter-spacing: 0.04em;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--line-strong);
+      border-top-color: var(--ink);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    .loading-sub {
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+
+    .error-panel {
+      margin-top: 20px;
+      padding: 16px 20px;
+      background: rgba(255, 77, 46, 0.08);
+      border: 1px solid var(--signal);
+      color: var(--ink);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    /* Results Blocks */
+    .results-wrap {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .verdict-header-box {
+      background: rgba(17, 18, 20, 0.96);
+      border: 1px solid var(--line-strong);
+      padding: 24px;
+    }
+    .verdict-header-box.is-fail { border-color: var(--signal); }
+    .verdict-header-box.is-ready { border-color: var(--ink); }
+
+    .kpi-grid {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border: 1px solid var(--line);
+      background: var(--ground);
+    }
+    .kpi-cell {
+      padding: 16px 18px;
+      border-right: 1px solid var(--line);
+    }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .kpi-value {
+      font-family: var(--mono);
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 5px;
+    }
+    .kpi-value-sm {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      margin-top: 9px;
+    }
+
+    .bench-col {
+      background: rgba(17, 18, 20, 0.95);
+      border: 1px solid var(--line);
+      padding: 20px;
+      min-width: 0;
+    }
+    .bench-col.is-before { border-top: 2px solid var(--signal); }
+    .bench-col.is-after { border-top: 2px solid var(--ink); }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      margin-top: 6px;
+    }
+    .progress-fill { height: 100%; background: var(--ink); }
+    .progress-fill.is-fail { background: var(--signal); }
+
+    .mini-stats {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 1px solid var(--line);
+      background: var(--ground);
+      text-align: center;
+      font-family: var(--mono);
+    }
+    .mini-stat {
+      padding: 8px;
+      border-right: 1px solid var(--line);
+    }
+    .mini-stat:last-child { border-right: none; }
+    .mini-stat-lbl { font-size: 9.5px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .mini-stat-val { font-size: 14px; font-weight: 600; color: var(--ink); margin-top: 2px; }
+
+    .task-list {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .task-item {
+      background: var(--ground);
+      border: 1px solid var(--line);
+      padding: 13px 14px;
+    }
+    .task-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .task-prompt { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+    .task-meta {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+    }
+    .task-meta strong { color: var(--ink-secondary); }
+    .task-fail-reason { color: var(--signal); }
+
+    details.trace-details {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line-subtle);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    details.trace-details summary {
+      cursor: pointer;
+      color: var(--ink-secondary);
+      user-select: none;
+      letter-spacing: 0.04em;
+    }
+    details.trace-details summary:hover { color: var(--ink); }
+
+    .trace-step {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 11px;
+      word-break: break-word;
+    }
+    .trace-step.is-err { border-left: 2px solid var(--signal); }
+    .trace-step-head { color: var(--ink); }
+    .trace-step-body { color: var(--ink-muted); margin-top: 4px; }
+
+    .code-pre {
+      margin-top: 10px;
+      padding: 12px 14px;
+      background: #060608;
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      overflow-x: auto;
+      max-width: 100%;
+      max-height: 290px;
+      line-height: 1.5;
+    }
+
+    .finding-item {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .finding-item.sev-critical { border-left: 2px solid var(--signal); }
+    .finding-item.sev-warn { border-left: 2px solid var(--ink-secondary); }
+    .finding-title { font-weight: 600; color: var(--ink); }
+    .finding-detail { color: var(--ink-secondary); margin-top: 3px; }
+
+    .telemetry-pills {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+    .tele-pill {
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      background: var(--ground);
+      color: var(--ink-secondary);
+    }
+
+    .fixes-ul {
+      list-style: none;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+    .fixes-ul li { display: flex; gap: 8px; }
+    .fixes-arrow { font-family: var(--mono); color: var(--ink); }
+
+    .mcp-footer-box {
+      margin-top: 22px;
+      background: rgba(17, 18, 20, 0.94);
+      border: 1px solid var(--line);
+      padding: 20px 24px;
+    }
+    .mcp-footer-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .colophon {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .colophon a { color: var(--ink-secondary); text-decoration: none; }
+    .colophon a:hover { color: var(--ink); }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 1100px) {
+      .topbar { grid-template-columns: auto 1fr; }
+      .brand-cell { border-right: none; }
+      .topbar-telemetry { display: none; }
+      .topbar-actions { justify-content: flex-end; }
+      .story-layer { padding: calc(var(--topbar-h) + 24px) 24px calc(var(--footer-h) + 24px); }
+      .console-section { padding: calc(var(--topbar-h) + 28px) 24px calc(var(--footer-h) + 48px); }
+      .hero-top { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+      .hero-aside { border-left: none; border-top: 1px solid var(--line); padding-left: 0; padding-top: 14px; max-width: 480px; }
+      .reason-layer { grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: center; }
+      .sculpture-stage { display: none; }
+      .grid-3, .grid-2, .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+      .kpi-cell { border-right: none; border-bottom: 1px solid var(--line); }
+      .kpi-cell:last-child { border-bottom: none; }
+      .search-bar { grid-template-columns: minmax(0, 1fr); }
+      .axis-y { display: none; }
+    }
+
+    @media (max-width: 640px) {
+      .hero-bottom-meta { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .specimen-box { width: 100%; }
+      .bottom-center { display: none; }
+      .nav-btn { padding: 0 12px; font-size: 10px; }
+      .brand-wordmark { font-size: 20px; }
+      .tab-btn { flex: 1; text-align: center; padding: 11px 10px; font-size: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
-<body class="min-h-screen antialiased">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-    <!-- Header -->
-    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-slate-800/80">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-indigo-300 font-bold text-lg">TP</div>
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-white">ToolProbe <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 align-middle ml-1">v2</span></h1>
-          <p class="text-xs uppercase tracking-widest text-indigo-300 font-medium">Agent-Usability &amp; Task-Success Auditor for MCP Servers</p>
-        </div>
-      </div>
-      <div class="flex flex-wrap gap-2 text-xs">
-        <span id="pill-sandcovery" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Sandcovery: checking…</span>
-        <span id="pill-gemini" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Gemini: checking…</span>
-        <span class="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300">Wellknown MCP: Live</span>
-        <a href="/.well-known/mcp.json" target="_blank" class="px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 hover:bg-indigo-500/25 transition">/.well-known/mcp.json ↗</a>
-      </div>
-    </header>
 
-    <!-- Hero -->
-    <section class="mt-6 glass rounded-2xl p-5 sm:p-6">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div class="max-w-3xl">
-          <h2 class="text-lg sm:text-xl font-semibold text-white">
-            Don't just ask <em>"is this MCP server malicious?"</em> — ask <span class="text-indigo-300">"will an AI agent actually succeed with it?"</span>
-          </h2>
-          <p class="mt-1.5 text-sm text-slate-300 leading-relaxed">
-            ToolProbe audits MCP servers in disposable <strong class="text-white">Sandcovery</strong> sandboxes across <strong class="text-white">5 agent-ergonomics checks</strong> (handshake/latency, tool-confusion matrix, schema-vs-behavior fuzzing, error recoverability, context bloat), generates drop-in schema rewrites, and <strong class="text-emerald-300">proves fixes live with a 5-task Before → After LLM benchmark</strong>.
-          </p>
-        </div>
-        <div class="flex items-center gap-1.5 text-xs mono shrink-0">
-          <span id="step-reason" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300">01 REASON</span>
-          <span class="text-slate-600">→</span>
-          <span id="step-connect" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300">02 CONNECT</span>
-          <span class="text-slate-600">→</span>
-          <span id="step-act" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300">03 ACT</span>
-          <span class="text-slate-600">→</span>
-          <span id="step-prove" class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-300">04 PROVE</span>
-        </div>
-      </div>
-    </section>
+<body>
+  <!-- ARCHITECTURAL HAIRLINE GRID -->
+  <div class="stage-grid" aria-hidden="true"></div>
 
-    <!-- Main Control Tabs -->
-    <section class="mt-6 glass rounded-2xl p-5 sm:p-6">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div class="flex flex-wrap gap-2">
-          <button onclick="switchTab('benchmark')" id="tab-benchmark" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white">1. Live Before → After Proof</button>
-          <button onclick="switchTab('demos')" id="tab-demos" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">2. 5-Check Sandbox Audits</button>
-          <button onclick="switchTab('wellknown')" id="tab-wellknown" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">3. Live Wellknown MCPs</button>
-          <button onclick="switchTab('custom')" id="tab-custom" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">4. Custom URL / Stdio</button>
+  <!-- FIXED 4D INTERACTIVE PARTICLE CANVAS -->
+  <canvas id="surfaceCanvas"></canvas>
+  <div class="pointer-reticle" id="pointerReticle" aria-hidden="true"></div>
+
+  <div class="axis-label axis-y" aria-hidden="true">W / 4D PROJECTION AXIS</div>
+  <div class="axis-label axis-x" aria-hidden="true">X / AGENT READINESS FIELD</div>
+
+  <!-- LOCKED TOPBAR MASTHEAD -->
+  <header class="topbar">
+    <a href="#heroSection" class="brand-cell">
+      <div class="brand-stack">
+        <span class="brand-wordmark">TOOLPROBE</span>
+        <span class="brand-credit">MCP AGENT-USABILITY STUDIO</span>
+      </div>
+    </a>
+
+    <div class="topbar-telemetry">
+      <span class="tele-item">
+        <span class="led-dot signal" id="healthDot"></span>
+        <span id="healthReadout">PROBING ENGINE…</span>
+      </span>
+      <span class="tele-item">
+        <span class="tele-dim">COORD</span>
+        <span class="tele-val" id="coordReadout">+0.00 / +0.00</span>
+      </span>
+      <span class="tele-item">
+        <span class="tele-dim">STATE</span>
+        <span class="tele-val" id="stateReadout">01 / 4D TESSERACT ORB</span>
+      </span>
+    </div>
+
+    <div class="topbar-actions">
+      <a href="https://github.com/daarcbro/toolprobe" target="_blank" rel="noopener noreferrer" class="nav-btn">
+        <span>GITHUB ↗</span>
+      </a>
+      <a href="#consoleSection" class="nav-btn nav-btn-primary">
+        <span>OPEN CONSOLE ↗</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       FIXED-FEEL STICKY STORY TRACK (01 4D ORB -> 02 THE REASON)
+       ============================================================ -->
+  <div class="story-track" id="storyTrack">
+    <div class="story-anchor" id="heroSection"></div>
+    <div class="story-anchor" id="reasonSection"></div>
+
+    <div class="story-sticky">
+      <!-- FRAME 01: MINIMAL HERO + 4D TESSERACT PARTICLE ORB -->
+      <section class="story-layer hero-layer" id="heroLayer">
+        <div class="hero-top">
+          <div class="interactive-zone">
+            <div class="hero-index">01 / AGENT-USABILITY VERIFIER FOR MCP</div>
+            <h1 class="hero-headline">Prove your tools work.<br /><em>Before your agent fails.</em></h1>
+          </div>
+
+          <div class="hero-aside interactive-zone">
+            <p class="hero-desc">
+              A sandboxed verifier that tests whether an AI agent can actually succeed with an MCP server — and proves every fix live.
+            </p>
+            <div class="hero-cta-row">
+              <a href="#consoleSection" class="btn-studio primary flex-1">
+                <span>RUN LIVE PROBE</span>
+                <span>↗</span>
+              </a>
+              <a href="#reasonSection" class="btn-studio" aria-label="Scroll to why">
+                <span>↓</span>
+              </a>
+            </div>
+          </div>
         </div>
-        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-          <input id="toggle-sandcovery" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500" />
-          <span>Run stdio servers inside <strong>Sandcovery</strong> Ephemeral Box</span>
+
+        <div class="hero-bottom-meta">
+          <div class="touch-prompt interactive-zone">
+            <span class="led-dot"></span>
+            <span>MOVE CURSOR THROUGH 4D ORB · CLICK TO PULSE · SCROLL</span>
+          </div>
+
+          <div class="specimen-box interactive-zone">
+            <div class="spec-cell">
+              <span class="spec-val" id="particleCountVal">36K</span>
+              <span class="spec-lbl">PARTICLES</span>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-val">4D</span>
+              <span class="spec-lbl">PROJECTION</span>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-val" id="fpsVal">60</span>
+              <span class="spec-lbl">FPS</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FRAME 02: THE REASON (ULTRA-MINIMAL 3-ITEM SPEC) -->
+      <section class="story-layer reason-layer inactive" id="reasonLayer">
+        <div class="spec-panel interactive-zone">
+          <div class="spec-panel-head">
+            <div class="spec-panel-kicker">
+              <span>02 / THE REASON</span>
+              <span>WHY AGENTS FAIL</span>
+            </div>
+            <h2 class="spec-panel-title">Valid protocol.<br /><em>Broken ergonomics.</em></h2>
+          </div>
+
+          <div class="reason-row open" data-reason="0" tabindex="0">
+            <div class="reason-row-head">
+              <span class="reason-num">01</span>
+              <span class="reason-name">Tool Collisions</span>
+              <span class="reason-meta">AMBIGUOUS</span>
+            </div>
+            <div class="reason-desc">
+              Near-duplicate tool names and vague descriptions force models to guess — and call the wrong function.
+            </div>
+          </div>
+
+          <div class="reason-row" data-reason="1" tabindex="0">
+            <div class="reason-row-head">
+              <span class="reason-num">02</span>
+              <span class="reason-name">Cryptic Failures</span>
+              <span class="reason-meta">NO RECOVERY</span>
+            </div>
+            <div class="reason-desc">
+              Raw <code>Error 500</code> replies and stack traces stop agents from fixing bad parameters on Turn 2.
+            </div>
+          </div>
+
+          <div class="reason-row" data-reason="2" tabindex="0">
+            <div class="reason-row-head">
+              <span class="reason-num">03</span>
+              <span class="reason-name">Context Bloat</span>
+              <span class="reason-meta">8,033 TOKENS</span>
+            </div>
+            <div class="reason-desc">
+              Real live MCP servers burn thousands of tokens in bloated schemas and payloads before one task runs.
+            </div>
+          </div>
+
+          <div class="proof-strip">
+            <div class="proof-metric">
+              <span class="proof-big">0% → 100%</span>
+              <span class="proof-sub">LIVE BEFORE / AFTER AGENT PASS RATE</span>
+            </div>
+            <a href="#consoleSection" class="btn-studio primary">
+              <span>PROVE IT LIVE</span>
+              <span>↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="sculpture-stage" id="fractureAnchor">
+          <div class="stage-corner-row">
+            <span class="specimen-tag">B-02</span>
+            <span>SCHEMA FRACTURE FIELD / INTERACTIVE</span>
+          </div>
+          <div class="stage-corner-row interactive-zone">
+            <span>SANDCOVERY + WELLKNOWN + GEMINI</span>
+            <a href="#consoleSection" class="btn-studio" style="padding:7px 14px; font-size:10px;">
+              <span>ENTER CONSOLE ↓</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       SECTION 03: LIVE TOOLPROBE CONSOLE (MONOCHROME WORKBENCH)
+       ============================================================ -->
+  <main class="console-section" id="consoleSection">
+    <div class="console-header">
+      <div>
+        <div class="console-kicker">03 / LIVE VERIFICATION WORKBENCH</div>
+        <h2 class="console-title">Test an MCP server.<br /><em>Get measurable proof.</em></h2>
+      </div>
+
+      <div class="pipeline-strip" aria-label="Verification pipeline">
+        <span id="step-reason" class="pipe-step">01 REASON</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-connect" class="pipe-step">02 CONNECT</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-act" class="pipe-step">03 ACT</span>
+        <span class="pipe-arrow">→</span>
+        <span id="step-prove" class="pipe-step">04 PROVE</span>
+      </div>
+    </div>
+
+    <!-- Main Control Panel -->
+    <section class="studio-panel">
+      <div class="panel-bar">
+        <div class="tab-group">
+          <button onclick="switchTab('benchmark')" id="tab-benchmark" class="tab-btn active">01 Before → After Proof</button>
+          <button onclick="switchTab('demos')" id="tab-demos" class="tab-btn">02 5-Check Audits</button>
+          <button onclick="switchTab('wellknown')" id="tab-wellknown" class="tab-btn">03 Live Wellknown</button>
+          <button onclick="switchTab('custom')" id="tab-custom" class="tab-btn">04 Custom URL / MCP</button>
+        </div>
+
+        <label class="sandbox-toggle">
+          <input id="toggle-sandcovery" type="checkbox" checked />
+          <span>Sandcovery Ephemeral Box</span>
         </label>
       </div>
 
-      <!-- Tab 1: Live 5-Task Before/After Benchmark -->
-      <div id="panel-benchmark" class="mt-5">
-        <div class="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/60 via-slate-900/90 to-emerald-950/40 border border-indigo-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div class="max-w-3xl">
-            <div class="text-xs font-bold uppercase tracking-wider text-indigo-300">Live End-to-End Proof (Deterministic Ground-Truth Grading)</div>
-            <h3 class="text-base sm:text-lg font-bold text-white mt-1">Run the exact same Gemini agent on 5 real e-commerce tasks — BEFORE vs. AFTER ToolProbe fixes</h3>
-            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
-              Both servers share the <strong>exact same order database</strong>. The <em>Before</em> server has realistic dev traps (colliding tools <code class="text-rose-300">get_order</code>/<code class="text-rose-300">fetch_orders</code>, undocumented <code class="text-rose-300">ORD-</code> IDs, cryptic <code class="text-rose-300">Error 500</code> replies, 4.5 KB bloat). The <em>After</em> server applies ToolProbe's schema &amp; error fixes. Watch live multi-turn tool calls, error self-recovery, task pass rate, and token savings.
-            </p>
+      <div class="panel-body">
+        <!-- TAB 1: LIVE 5-TASK BEFORE / AFTER BENCHMARK -->
+        <div id="panel-benchmark">
+          <div class="bench-cta-box">
+            <div class="bench-cta-copy">
+              <div class="bench-kicker">LIVE GEMINI AGENT BENCHMARK · DETERMINISTIC GRADING</div>
+              <h3 class="bench-heading">Same database. Same 5 tasks. Before vs. After ToolProbe.</h3>
+              <p class="bench-sub">
+                Runs a real Gemini agent against <code>messy-shop-mcp</code> (colliding tools, cryptic <code>Error 500</code>, 4.5 KB bloat) and <code>fixed-shop-mcp</code> (ToolProbe fixes applied) inside disposable Sandcovery boxes.
+              </p>
+            </div>
+            <button onclick="runBenchmark()" class="audit-trigger btn-studio primary" style="padding:15px 24px;">
+              <span>RUN 5-TASK BENCHMARK</span>
+              <span>↗</span>
+            </button>
           </div>
-          <button onclick="runBenchmark()" class="audit-trigger shrink-0 px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-bold text-white shadow-lg shadow-indigo-500/20 transition">
-            Run Live 5-Task Benchmark →
-          </button>
         </div>
-      </div>
 
-      <!-- Tab 2: Built-in Sandbox Usability Audits -->
-      <div id="panel-demos" class="mt-5 hidden">
-        <p class="text-xs text-slate-400 mb-3">
-          Run the full 5-check Agent-Usability Audit (including Tool-Confusion Matrix, Error Recoverability &amp; Auto-Rewrite Manifest Patch) on our 3 demo servers:
-        </p>
-        <div id="demo-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-      </div>
-
-      <!-- Tab 3: Live Wellknown Discovery -->
-      <div id="panel-wellknown" class="mt-5 hidden">
-        <div id="wk-stats-bar" class="mb-3 px-3.5 py-2 rounded-xl bg-sky-950/35 border border-sky-500/25 text-xs text-sky-200 hidden"></div>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input id="wk-query" type="text" value="weather" placeholder="Search Wellknown live MCP index (e.g., weather, docs, github)..." class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-400" />
-          <button onclick="searchWellknown()" class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-semibold text-white transition">Search Wellknown</button>
-          <button onclick="runAudit('remote_url', 'https://wellknown.network/mcp', 'wellknown')" class="audit-trigger px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-sky-300 transition">Audit Wellknown MCP ↗</button>
+        <!-- TAB 2: 5-CHECK SANDBOX AUDITS -->
+        <div id="panel-demos" class="hidden">
+          <div id="demo-cards" class="grid-3"></div>
         </div>
-        <p class="text-xs text-slate-400 mt-2">
-          Audits real internet MCP servers in <strong class="text-emerald-300">Safe Read-Only Mode</strong> (catches real-world 8,000-token manifest bloat, vague schemas, tool collisions, and HTTP 401 auth walls without unauthorized fuzzing).
-        </p>
-        <div id="wk-results" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-      </div>
 
-      <!-- Tab 4: Custom Target -->
-      <div id="panel-custom" class="mt-5 hidden">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div class="text-sm font-semibold text-white">Remote Streamable-HTTP MCP URL</div>
-            <p class="text-xs text-slate-400 mt-1">Safe read-only usability audit (clarity, collisions, bloat, latency) on any public MCP endpoint.</p>
-            <input id="custom-url" type="text" placeholder="https://gateway.pipeworx.io/pirate-weather/mcp" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
-            <input id="custom-token" type="password" autocomplete="off" placeholder="Optional Bearer token for HTTP 401 servers (never stored)" class="mt-2 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white mono focus:outline-none focus:border-indigo-400" />
-            <button onclick="runCustomUrl()" class="audit-trigger mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-sm font-semibold text-white">Audit Remote MCP URL</button>
+        <!-- TAB 3: LIVE WELLKNOWN DIRECTORY -->
+        <div id="panel-wellknown" class="hidden">
+          <div id="wk-stats-bar" class="stats-strip hidden"></div>
+          <div class="search-bar">
+            <input id="wk-query" type="text" value="weather" placeholder="Search Wellknown live MCP index (weather, docs, github)…" class="field-input" />
+            <button onclick="searchWellknown()" class="btn-studio primary">SEARCH</button>
+            <button onclick="runAudit('remote_url', 'https://wellknown.network/mcp', 'wellknown')" class="audit-trigger btn-studio">AUDIT WELLKNOWN ↗</button>
           </div>
-          <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800">
-            <div class="text-sm font-semibold text-white">Open-Source Stdio MCP Command (Sandboxed)</div>
-            <p class="text-xs text-slate-400 mt-1">Runs inside a disposable Sandcovery box with full bad-input fuzzing &amp; error-recoverability testing.</p>
-            <p id="stdio-disabled-note" class="hidden text-[11px] text-amber-300 mt-1">Disabled on this public demo to prevent abuse — run locally with ALLOW_CUSTOM_STDIO=true to test your own packages.</p>
-            <input id="custom-cmd" type="text" placeholder="npx -y @modelcontextprotocol/server-everything" class="mt-3 w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white mono focus:outline-none focus:border-indigo-400" />
-            <button id="custom-cmd-btn" onclick="runCustomCmd()" class="mt-3 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed text-sm font-semibold text-white">Test in Sandcovery Box</button>
+          <p class="note-line">
+            Real internet servers run in <strong>Safe Read-Only Mode</strong> (catches manifest bloat, collisions, latency, and HTTP 401 walls without unauthorized fuzzing).
+          </p>
+          <div id="wk-results" class="grid-2" style="margin-top:16px;"></div>
+        </div>
+
+        <!-- TAB 4: CUSTOM URL / STDIO -->
+        <div id="panel-custom" class="hidden">
+          <div class="grid-2">
+            <div class="arch-card">
+              <div>
+                <div class="card-title">REMOTE STREAMABLE-HTTP MCP URL</div>
+                <p class="card-desc">Safe read-only usability audit on any public HTTPS MCP endpoint.</p>
+                <input id="custom-url" type="text" placeholder="https://gateway.pipeworx.io/pirate-weather/mcp" class="field-input" style="margin-top:12px;" />
+                <input id="custom-token" type="password" autocomplete="off" placeholder="Optional Bearer token for HTTP 401 servers (never stored)" class="field-input" style="margin-top:8px; font-size:11.5px;" />
+              </div>
+              <button onclick="runCustomUrl()" class="audit-trigger btn-studio primary" style="width:100%;">AUDIT REMOTE URL ↗</button>
+            </div>
+
+            <div class="arch-card">
+              <div>
+                <div class="card-title">OPEN-SOURCE STDIO MCP COMMAND</div>
+                <p class="card-desc">Runs inside a disposable Sandcovery box with full bad-input fuzzing &amp; error recovery checks.</p>
+                <p id="stdio-disabled-note" class="note-signal hidden">Disabled on this public demo to prevent abuse — run locally with ALLOW_CUSTOM_STDIO=true.</p>
+                <input id="custom-cmd" type="text" placeholder="npx -y @modelcontextprotocol/server-everything" class="field-input" style="margin-top:12px;" />
+              </div>
+              <button id="custom-cmd-btn" onclick="runCustomCmd()" class="btn-studio" style="width:100%;">TEST IN SANDCOVERY BOX ↗</button>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Loading Banner -->
-    <section id="loading-box" class="mt-6 hidden glass running-pulse rounded-2xl p-6 text-center">
-      <div class="inline-flex items-center gap-3 text-indigo-300 font-medium">
-        <svg class="animate-spin h-5 w-5" viewBox="0 0 24 24" fill="none">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"></path>
-        </svg>
+    <!-- LOADING PANEL -->
+    <section id="loading-box" class="loading-panel hidden">
+      <div class="loading-row">
+        <span class="spinner"></span>
         <span id="loading-text">Running checks…</span>
       </div>
-      <p class="text-xs text-slate-400 mt-2">Real Sandcovery ephemeral boxes + live Gemini agent runs take ~15–35 seconds.</p>
+      <div class="loading-sub">Disposable Sandcovery Linux boxes + live Gemini runs take ~15–35 seconds</div>
     </section>
 
-    <!-- Error Banner -->
-    <section id="error-box" class="mt-6 hidden rounded-2xl p-5 bg-rose-950/60 border border-rose-500/40 text-rose-200 text-sm"></section>
+    <!-- ERROR PANEL -->
+    <section id="error-box" class="error-panel hidden"></section>
 
-    <!-- BEFORE / AFTER BENCHMARK RESULTS -->
-    <section id="benchmark-box" class="mt-6 hidden space-y-5">
-      <div class="rounded-2xl p-6 bg-gradient-to-r from-rose-950/35 via-slate-900/90 to-emerald-950/45 border border-emerald-500/40">
-        <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Verified Live Agent Benchmark Proof</div>
-        <h3 id="bench-headline" class="text-lg sm:text-xl font-bold text-white mt-1"></h3>
-        <div id="bench-kpi-strip" class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+    <!-- BENCHMARK RESULTS -->
+    <section id="benchmark-box" class="results-wrap hidden">
+      <div class="verdict-header-box is-ready">
+        <div class="bench-kicker">VERIFIED LIVE AGENT BENCHMARK PROOF</div>
+        <h3 id="bench-headline" class="bench-heading" style="margin-top:4px;"></h3>
+        <div id="bench-kpi-strip" class="kpi-grid"></div>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div id="bench-before-col" class="glass rounded-2xl p-5 border-rose-500/30"></div>
-        <div id="bench-after-col" class="glass rounded-2xl p-5 border-emerald-500/35"></div>
+
+      <div class="grid-2">
+        <div id="bench-before-col" class="bench-col is-before"></div>
+        <div id="bench-after-col" class="bench-col is-after"></div>
       </div>
     </section>
 
-    <!-- 5-CHECK AUDIT REPORT OUTPUT -->
-    <section id="report-box" class="mt-6 hidden space-y-5">
-      <div id="verdict-card" class="rounded-2xl p-6 border">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-3 flex-wrap">
-              <span id="verdict-badge" class="px-4 py-1.5 rounded-xl text-xl font-black tracking-wide mono">READY</span>
-              <span id="score-badge" class="px-3 py-1 rounded-xl text-sm font-bold mono bg-black/40 border border-white/15 text-white"></span>
-              <h3 id="report-target" class="text-lg font-semibold text-white mono break-all"></h3>
+    <!-- 5-CHECK AUDIT REPORT -->
+    <section id="report-box" class="results-wrap hidden">
+      <div id="verdict-card" class="verdict-header-box">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:18px;">
+          <div style="max-width:780px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+              <span id="verdict-badge" class="badge badge-ready" style="font-size:13px; padding:6px 12px;">READY</span>
+              <span id="score-badge" class="badge"></span>
+              <span id="report-target" class="mono" style="font-size:14px; color:var(--ink); word-break:break-all;"></span>
             </div>
-            <p id="report-ai-summary" class="mt-3 text-sm text-slate-200 leading-relaxed max-w-4xl"></p>
+            <p id="report-ai-summary" style="margin-top:14px; font-size:13.5px; color:var(--ink-secondary); line-height:1.65;"></p>
           </div>
-          <div class="text-xs mono text-slate-300 bg-black/30 rounded-xl p-3.5 border border-white/10 shrink-0 space-y-1">
-            <div>Duration: <span id="meta-duration" class="text-white font-semibold"></span></div>
-            <div>Tools found: <span id="meta-tools" class="text-white font-semibold"></span></div>
-            <div>Server: <span id="meta-server" class="text-white font-semibold"></span></div>
+          <div class="mono" style="border:1px solid var(--line); background:var(--ground); padding:12px 16px; font-size:11px; color:var(--ink-muted); min-width:220px;">
+            <div>DURATION &nbsp;<span id="meta-duration" style="color:var(--ink);"></span></div>
+            <div style="margin-top:4px;">TOOLS &nbsp;&nbsp;&nbsp;&nbsp;<span id="meta-tools" style="color:var(--ink);"></span></div>
+            <div style="margin-top:4px;">SERVER &nbsp;&nbsp;&nbsp;<span id="meta-server" style="color:var(--ink);"></span></div>
           </div>
         </div>
-        <div id="telemetry-strip" class="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs mono"></div>
+        <div id="telemetry-strip" class="telemetry-pills"></div>
       </div>
 
-      <!-- Tool-Confusion Matrix (Only shown when collisions detected) -->
-      <div id="collisions-box" class="hidden glass rounded-2xl p-5 border-amber-500/40">
-        <h4 class="text-sm font-semibold text-amber-300 uppercase tracking-wider">Tool-Confusion Matrix — Colliding Sibling Tools Detected</h4>
-        <div id="collisions-list" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      <!-- Tool-Confusion Matrix -->
+      <div id="collisions-box" class="verdict-header-box is-fail hidden" style="padding:18px 20px;">
+        <div class="bench-kicker" style="color:var(--signal);">TOOL-CONFUSION MATRIX — COLLIDING SIBLING TOOLS DETECTED</div>
+        <div id="collisions-list" class="grid-2" style="margin-top:12px;"></div>
       </div>
 
       <!-- 5 Check Cards -->
-      <div id="checks-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      <div id="checks-grid" class="grid-2"></div>
 
-      <!-- Auto-Rewritten Manifest Patch + Fixes -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div class="glass rounded-2xl p-5">
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="text-sm font-semibold text-indigo-300 uppercase tracking-wider">Actionable Fixes &amp; README Badge</h4>
-            <button onclick="copyBadge()" id="copy-badge-btn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-white">Copy Badge MD</button>
-          </div>
-          <ul id="fixes-list" class="mt-3 space-y-2 text-sm text-slate-200"></ul>
-          <pre id="badge-md" class="mt-3 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] mono text-sky-300 overflow-x-auto"></pre>
-        </div>
-
-        <div class="glass rounded-2xl p-5">
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="text-sm font-semibold text-emerald-300 uppercase tracking-wider">Auto-Rewritten Tool Manifest Patch (Drop-In)</h4>
-            <button onclick="copyPatch()" id="copy-patch-btn" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-white">Copy JSON Patch</button>
-          </div>
-          <pre id="patch-json" class="mt-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-[11px] mono text-emerald-300 overflow-x-auto max-h-72"></pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- Plug Into Any AI Agent (MCP Endpoint) -->
-    <section class="mt-8 glass rounded-2xl p-5 sm:p-6">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
-        <div>
-          <h3 class="text-base font-semibold text-white">Use ToolProbe Inside Any AI Coding Agent (Live MCP Server)</h3>
-          <p class="text-xs text-slate-400 mt-0.5">ToolProbe is itself an MCP server — agents call <code class="text-indigo-300">audit_mcp_usability</code> or <code class="text-indigo-300">run_before_after_benchmark</code> directly.</p>
-        </div>
-        <button onclick="copyMcpConfig()" id="copy-btn" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-white self-start md:self-auto">Copy MCP Config</button>
-      </div>
-      <pre id="mcp-config-snippet" class="mt-3 p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs mono text-sky-300 overflow-x-auto"></pre>
-    </section>
-
-    <footer class="mt-8 pb-6 text-center text-xs text-slate-500">
-      Built for Agent Stack 48 (Track 02 — Tools &amp; Toolkits) • Team DIMENSIONS • MIT License • Powered by Sandcovery, Wellknown &amp; Gemini
-    </footer>
-  </div>
-
-<script>
-let currentTab = 'benchmark';
-let isBusy = false;
-
-function setStep(activeIdx) {
-  ['step-reason', 'step-connect', 'step-act', 'step-prove'].forEach((id, i) => {
-    const el = document.getElementById(id);
-    el.className = i <= activeIdx
-      ? 'px-2.5 py-1.5 rounded-lg bg-indigo-500/25 border border-indigo-400 text-indigo-200 font-semibold'
-      : 'px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-slate-400';
-  });
-}
-
-function switchTab(tab) {
-  currentTab = tab;
-  ['benchmark', 'demos', 'wellknown', 'custom'].forEach(t => {
-    document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
-    document.getElementById('tab-' + t).className = t === tab
-      ? 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white'
-      : 'tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
-  });
-  if (tab === 'wellknown' && !document.getElementById('wk-results').innerHTML.trim()) {
-    searchWellknown();
-  }
-}
-
-async function initPage() {
-  document.getElementById('mcp-config-snippet').textContent = JSON.stringify({
-    mcpServers: { toolprobe: { url: window.location.origin + "/mcp" } }
-  }, null, 2);
-
-  try {
-    const h = await (await fetch('/api/health')).json();
-    const scPill = document.getElementById('pill-sandcovery');
-    scPill.textContent = h.sandcovery_configured ? 'Sandcovery: Connected ✓' : 'Sandcovery: Local Fallback';
-    scPill.className = h.sandcovery_configured
-      ? 'px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
-      : 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300';
-
-    const gmPill = document.getElementById('pill-gemini');
-    gmPill.textContent = h.gemini_configured ? `Gemini: ${h.gemini_model} ✓` : 'Gemini: Off';
-    gmPill.className = h.gemini_configured
-      ? 'px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
-      : 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300';
-
-    if (!h.custom_stdio_enabled) {
-      document.getElementById('stdio-disabled-note').classList.remove('hidden');
-      const cmdInput = document.getElementById('custom-cmd');
-      const cmdBtn = document.getElementById('custom-cmd-btn');
-      cmdInput.disabled = true;
-      cmdBtn.disabled = true;
-      cmdBtn.textContent = 'Disabled on Public Demo (Local Only)';
-    }
-  } catch (e) {}
-
-  try {
-    const demos = await (await fetch('/api/demos')).json();
-    document.getElementById('demo-cards').innerHTML = demos.map(d => {
-      const badgeCls = d.expected_verdict === 'NOT_READY'
-        ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-        : d.expected_verdict === 'NEEDS_FIXES'
-          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
-      return `
-        <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 transition flex flex-col justify-between">
+      <!-- Actionable Fixes + Drop-In JSON Patch -->
+      <div class="grid-2">
+        <div class="arch-card" style="background:rgba(17,18,20,0.95);">
           <div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-white text-sm">${escapeHtml(d.name)}</span>
-              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold mono border ${badgeCls}">${escapeHtml(d.expected_verdict)}</span>
+            <div class="card-top-row">
+              <span class="card-title">ACTIONABLE FIXES &amp; README BADGE</span>
+              <button onclick="copyBadge()" id="copy-badge-btn" class="btn-studio" style="padding:6px 11px; font-size:10px;">COPY BADGE</button>
             </div>
-            <p class="text-xs text-slate-400 mt-2 leading-relaxed">${escapeHtml(d.description)}</p>
+            <ul id="fixes-list" class="fixes-ul"></ul>
           </div>
-          <button data-demo-id="${escapeHtml(d.id)}" onclick="runAudit('demo_sandbox', this.dataset.demoId)" class="audit-trigger mt-4 w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-xs font-semibold text-white transition">
-            Run 5-Check Usability Audit →
-          </button>
+          <pre id="badge-md" class="code-pre"></pre>
         </div>
-      `;
-    }).join('');
-  } catch (e) {}
-}
 
-function setBusy(busy, msg) {
-  isBusy = busy;
-  document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = busy);
-  document.getElementById('loading-box').classList.toggle('hidden', !busy);
-  if (msg) document.getElementById('loading-text').textContent = msg;
-}
-
-async function runBenchmark() {
-  if (isBusy) return;
-  const useSandcovery = document.getElementById('toggle-sandcovery').checked;
-  document.getElementById('error-box').classList.add('hidden');
-  document.getElementById('report-box').classList.add('hidden');
-  document.getElementById('benchmark-box').classList.add('hidden');
-  setBusy(true, `Running 5 real Gemini tasks against messy-shop-mcp (BEFORE) & fixed-shop-mcp (AFTER) in ${useSandcovery ? 'Sandcovery sandboxes' : 'isolated sandboxes'}…`);
-  setStep(0);
-  const t1 = setTimeout(() => setStep(1), 1500);
-  const t2 = setTimeout(() => setStep(2), 5000);
-
-  try {
-    const resp = await fetch('/api/benchmark', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ use_sandcovery: useSandcovery })
-    });
-    const data = await resp.json();
-    clearTimeout(t1); clearTimeout(t2);
-    if (!resp.ok) throw new Error(data.detail || 'Benchmark failed');
-    setStep(3);
-    renderBenchmark(data);
-  } catch (err) {
-    clearTimeout(t1); clearTimeout(t2);
-    const errBox = document.getElementById('error-box');
-    errBox.textContent = 'Benchmark error: ' + err.message;
-    errBox.classList.remove('hidden');
-  } finally {
-    setBusy(false);
-  }
-}
-
-function renderBenchmarkColumn(run, isAfter) {
-  const accent = isAfter ? 'text-emerald-300' : 'text-rose-300';
-  const barCls = isAfter ? 'bg-emerald-500' : 'bg-rose-500';
-  const sb = run.sandbox || {};
-  const sbNote = sb.execution_mode === 'sandcovery_ephemeral_box'
-    ? `Sandcovery Box ${sb.sandbox_id || ''} (${sb.provider || 'cloud'}) · Destroyed: ${sb.destroyed ? 'Yes ✓' : 'TTL'}`
-    : 'Isolated Local Subprocess';
-
-  const tasksHtml = run.tasks.map(t => {
-    const badge = t.passed
-      ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold mono">PASS${t.recovered_from_error ? ' · SELF-RECOVERED ✓' : ''}</span>`
-      : `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold mono">FAIL</span>`;
-    const stepsHtml = (t.steps || []).map(st => `
-      <div class="p-2 rounded bg-black/40 border ${st.is_error ? 'border-rose-500/35' : 'border-slate-800'} text-[11px] mono">
-        <div class="${st.is_error ? 'text-rose-300' : 'text-sky-300'}">Turn ${st.turn}: ${escapeHtml(st.tool_name)}(${escapeHtml(JSON.stringify(st.arguments))}) → ${st.is_error ? 'ERROR' : 'OK'} (${st.response_chars} chars)</div>
-        <div class="text-slate-400 mt-0.5 break-all">${escapeHtml(st.response_preview)}</div>
-      </div>
-    `).join('');
-    return `
-      <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
-        <div class="flex items-start justify-between gap-2">
-          <div class="text-xs font-semibold text-white">${escapeHtml(t.task_id)}: ${escapeHtml(t.prompt)}</div>
-          <div class="shrink-0">${badge}</div>
+        <div class="arch-card" style="background:rgba(17,18,20,0.95);">
+          <div>
+            <div class="card-top-row">
+              <span class="card-title">DROP-IN REWRITTEN TOOL MANIFEST PATCH</span>
+              <button onclick="copyPatch()" id="copy-patch-btn" class="btn-studio" style="padding:6px 11px; font-size:10px;">COPY PATCH</button>
+            </div>
+            <pre id="patch-json" class="code-pre"></pre>
+          </div>
         </div>
-        <div class="text-[11px] text-slate-400">
-          Turns: <strong class="text-slate-200">${t.turns_used}</strong> · Response tokens: <strong class="text-slate-200">~${t.response_tokens}</strong>
-          ${t.failure_reason ? ` · <span class="text-rose-300">${escapeHtml(t.failure_reason)}</span>` : ''}
-        </div>
-        <details class="text-[11px]">
-          <summary class="cursor-pointer text-indigo-300 hover:text-indigo-200 select-none">Inspect Live Tool Call Trace (${t.steps.length} call${t.steps.length === 1 ? '' : 's'})</summary>
-          <div class="mt-2 space-y-1.5">${stepsHtml || '<div class="text-slate-500">No tool calls made.</div>'}</div>
-          <div class="mt-2 p-2 rounded bg-slate-950 text-slate-300"><strong>Agent Final Answer:</strong> ${escapeHtml(t.final_answer)}</div>
-        </details>
       </div>
-    `;
-  }).join('');
+    </section>
 
-  return `
-    <div class="flex items-center justify-between gap-2">
-      <h4 class="font-bold text-base ${accent}">${escapeHtml(run.server_label)}</h4>
-      <span class="px-2.5 py-1 rounded-lg bg-black/40 border border-white/10 text-xs mono text-white">Readiness: ${run.readiness_score}/100</span>
-    </div>
-    <div class="mt-2 text-[11px] mono text-slate-400">${escapeHtml(sbNote)}</div>
-    <div class="mt-3">
-      <div class="flex justify-between text-xs mb-1">
-        <span class="text-slate-300">Agent Task Success Rate</span>
-        <span class="font-bold mono ${accent}">${run.tasks_passed}/${run.tasks_total} (${run.success_rate_pct}%)</span>
-      </div>
-      <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
-        <div class="h-full ${barCls}" style="width: ${run.success_rate_pct}%"></div>
-      </div>
-    </div>
-    <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs mono">
-      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Errors Hit</div><div class="text-white font-bold">${run.error_count}</div></div>
-      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Self-Recovered</div><div class="text-emerald-300 font-bold">${run.recovery_count}</div></div>
-      <div class="p-2 rounded-lg bg-slate-950 border border-slate-800"><div class="text-slate-400 text-[10px]">Avg Resp Tokens</div><div class="text-sky-300 font-bold">~${run.avg_response_tokens_per_task}</div></div>
-    </div>
-    <div class="mt-4 space-y-2.5">${tasksHtml}</div>
-  `;
-}
-
-function renderBenchmark(b) {
-  document.getElementById('benchmark-box').classList.remove('hidden');
-  document.getElementById('bench-headline').textContent = b.headline;
-  const scoreDelta = b.after.readiness_score - b.before.readiness_score;
-  const secondKpi = b.token_reduction_pct > 0
-    ? `<div class="text-[11px] uppercase text-slate-400">Response Context Savings</div><div class="text-2xl font-black mono text-sky-300 mt-0.5">-${b.token_reduction_pct}% tokens</div>`
-    : `<div class="text-[11px] uppercase text-slate-400">Readiness Score Jump</div><div class="text-2xl font-black mono text-sky-300 mt-0.5">${b.before.readiness_score} → ${b.after.readiness_score} <span class="text-sm">(+${scoreDelta})</span></div>`;
-  document.getElementById('bench-kpi-strip').innerHTML = `
-    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
-      <div class="text-[11px] uppercase text-slate-400">Task Success Jump</div>
-      <div class="text-2xl font-black mono text-emerald-300 mt-0.5">${b.before.success_rate_pct}% → ${b.after.success_rate_pct}% <span class="text-sm">(${b.success_rate_delta_pct >= 0 ? '+' : ''}${b.success_rate_delta_pct}%)</span></div>
-    </div>
-    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
-      ${secondKpi}
-    </div>
-    <div class="p-3.5 rounded-xl bg-black/35 border border-white/10">
-      <div class="text-[11px] uppercase text-slate-400">Live Benchmark Engine</div>
-      <div class="text-sm font-bold mono text-white mt-1.5">${escapeHtml(b.model_used)} · ${(b.total_duration_ms / 1000).toFixed(1)}s</div>
-    </div>
-  `;
-  document.getElementById('bench-before-col').innerHTML = renderBenchmarkColumn(b.before, false);
-  document.getElementById('bench-after-col').innerHTML = renderBenchmarkColumn(b.after, true);
-  document.getElementById('benchmark-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-async function loadWellknownStats() {
-  try {
-    const res = await (await fetch('/api/wellknown/stats')).json();
-    if (res.ok && res.stats && res.stats.agents) {
-      const s = res.stats;
-      const unverified = (s.unavailable || 0) + (s.unknown || 0);
-      const bar = document.getElementById('wk-stats-bar');
-      bar.innerHTML = `<strong>Wellknown Live Index:</strong> ${Number(s.agents).toLocaleString()} indexed agents · <span class="text-emerald-300">${Number(s.live).toLocaleString()} live</span> · <span class="text-amber-300">${Number(unverified).toLocaleString()} unavailable/unknown</span>`;
-      bar.classList.remove('hidden');
-    }
-  } catch (e) {}
-}
-
-async function searchWellknown() {
-  loadWellknownStats();
-  const q = document.getElementById('wk-query').value.trim() || 'weather';
-  const box = document.getElementById('wk-results');
-  box.innerHTML = '<div class="text-xs text-slate-400 col-span-2">Querying live Wellknown MCP index…</div>';
-  try {
-    const data = await (await fetch('/api/wellknown/search?q=' + encodeURIComponent(q))).json();
-    if (data.error) {
-      box.innerHTML = `<div class="text-xs text-amber-300 col-span-2">${escapeHtml(data.error)}</div>`;
-      return;
-    }
-    if (!data.servers || !data.servers.length) {
-      box.innerHTML = '<div class="text-xs text-slate-400 col-span-2">No live remote MCP servers matched that query.</div>';
-      return;
-    }
-    box.innerHTML = data.servers.map(s => `
-      <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-2">
+    <!-- PLUG INTO ANY AI AGENT (/MCP) -->
+    <section class="mcp-footer-box">
+      <div class="mcp-footer-head">
         <div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold text-sm text-white truncate">${escapeHtml(s.name)}</span>
-            <span class="px-2 py-0.5 rounded text-[10px] mono shrink-0 ${s.status === 'live' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${escapeHtml(s.status)}${s.verified ? ' · verified ✓' : ''}</span>
-          </div>
-          <p class="text-xs text-slate-400 mt-1 line-clamp-2">${escapeHtml(s.description || 'Indexed on Wellknown')}</p>
-          <div class="text-[11px] mono text-sky-300 mt-1.5 truncate">${escapeHtml(s.endpoint || 'No remote URL declared')}</div>
-          ${s.status_reason ? `<div class="text-[10px] text-slate-500 mt-0.5">Wellknown observed: ${escapeHtml(s.status_reason)}</div>` : ''}
+          <div class="card-title">USE TOOLPROBE AS A LIVE MCP SERVER</div>
+          <p class="note-line" style="margin-top:4px;">
+            Agents call <code>audit_mcp_usability</code> or <code>run_before_after_benchmark</code> directly via Streamable HTTP.
+          </p>
         </div>
-        ${s.endpoint ? `<button data-endpoint="${escapeHtml(s.endpoint)}" data-wk="${escapeHtml(s.handle || s.id)}" onclick="runAudit('remote_url', this.dataset.endpoint, this.dataset.wk)" class="audit-trigger mt-1 py-1.5 px-3 rounded-lg bg-sky-600/80 hover:bg-sky-500 disabled:opacity-50 text-xs font-semibold text-white transition">Audit Usability (Read-Only) →</button>` : '<span class="text-[11px] text-slate-500">Local/non-HTTP entry</span>'}
+        <div style="display:flex; gap:8px;">
+          <a href="/.well-known/mcp.json" target="_blank" rel="noopener noreferrer" class="btn-studio" style="padding:8px 14px; font-size:10px;">/.WELL-KNOWN/MCP.JSON ↗</a>
+          <button onclick="copyMcpConfig()" id="copy-btn" class="btn-studio primary" style="padding:8px 14px; font-size:10px;">COPY MCP CONFIG</button>
+        </div>
       </div>
-    `).join('');
-  } catch (err) {
-    box.innerHTML = `<div class="text-xs text-rose-300 col-span-2">Search error: ${escapeHtml(err.message)}</div>`;
-  }
-}
+      <pre id="mcp-config-snippet" class="code-pre"></pre>
+    </section>
 
-function runCustomUrl() {
-  const val = document.getElementById('custom-url').value.trim();
-  const tok = document.getElementById('custom-token').value.trim() || null;
-  if (!val) return alert('Paste a remote MCP URL first');
-  runAudit('remote_url', val, null, tok);
-}
+    <div class="colophon">
+      <span>AGENT STACK 48 · TRACK 02 · TEAM DIMENSIONS · MIT LICENSE</span>
+      <span>SANDCOVERY · WELLKNOWN · GEMINI</span>
+    </div>
+  </main>
 
-function runCustomCmd() {
-  const val = document.getElementById('custom-cmd').value.trim();
-  if (!val) return alert('Enter a stdio MCP command first');
-  runAudit('stdio_command', val);
-}
+  <!-- LOCKED BOTTOM INSTRUMENT BAR -->
+  <footer class="bottombar">
+    <div class="bottom-left">
+      <span class="tele-item">
+        <span class="led-dot"></span>
+        <span id="bottomStatus">4D ORB ACTIVE / SWEEP CURSOR TO DISPLACE</span>
+      </span>
+    </div>
 
-async function runAudit(targetType, target, wellknownId = null, authToken = null) {
-  if (isBusy) return;
-  const useSandcovery = document.getElementById('toggle-sandcovery').checked;
-  document.getElementById('error-box').classList.add('hidden');
-  document.getElementById('report-box').classList.add('hidden');
-  document.getElementById('benchmark-box').classList.add('hidden');
-  setBusy(true, targetType === 'remote_url'
-    ? `Auditing ${target} in Safe Read-Only Mode…`
-    : `Running 5-check Agent Usability Audit on ${target} in ${useSandcovery ? 'Sandcovery sandbox' : 'isolated sandbox'}…`);
-
-  setStep(0);
-  const t1 = setTimeout(() => setStep(1), 800);
-  const t2 = setTimeout(() => setStep(2), 2500);
-
-  try {
-    const body = { target_type: targetType, target: target, use_sandcovery: useSandcovery, wellknown_id: wellknownId };
-    if (authToken) body.auth_token = authToken;
-    const resp = await fetch('/api/audit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await resp.json();
-    clearTimeout(t1); clearTimeout(t2);
-    if (!resp.ok) throw new Error(data.detail || 'Audit failed');
-    setStep(3);
-    renderReport(data);
-  } catch (err) {
-    clearTimeout(t1); clearTimeout(t2);
-    const errBox = document.getElementById('error-box');
-    errBox.textContent = 'Audit error: ' + err.message;
-    errBox.classList.remove('hidden');
-  } finally {
-    setBusy(false);
-  }
-}
-
-function renderReport(r) {
-  document.getElementById('report-box').classList.remove('hidden');
-
-  const styles = {
-    READY:       { card: 'bg-emerald-950/35 border-emerald-500/50', badge: 'bg-emerald-500 text-slate-950' },
-    NEEDS_FIXES: { card: 'bg-amber-950/35 border-amber-500/50',     badge: 'bg-amber-400 text-slate-950' },
-    NOT_READY:   { card: 'bg-rose-950/45 border-rose-500/60',       badge: 'bg-rose-500 text-white' }
-  }[r.verdict] || { card: 'glass', badge: 'bg-slate-700 text-white' };
-
-  document.getElementById('verdict-card').className = 'rounded-2xl p-6 border ' + styles.card;
-  const badge = document.getElementById('verdict-badge');
-  badge.className = 'px-4 py-1.5 rounded-xl text-xl font-black tracking-wide mono ' + styles.badge;
-  badge.textContent = r.verdict;
-  document.getElementById('score-badge').textContent = `Readiness: ${r.readiness_score}/100`;
-
-  document.getElementById('report-target').textContent = r.target;
-  document.getElementById('report-ai-summary').textContent = r.ai_summary || r.verdict_reason;
-  document.getElementById('meta-duration').textContent = r.total_duration_ms + ' ms';
-  document.getElementById('meta-tools').textContent = r.tools_discovered + (r.tool_names.length ? ` (${r.tool_names.slice(0, 4).join(', ')})` : '');
-  const sinfo = r.server_info || {};
-  document.getElementById('meta-server').textContent = sinfo.name ? `${sinfo.name} ${sinfo.version || ''}` : 'N/A';
-
-  // Telemetry strip
-  const pills = [];
-  const sb = r.sandbox || {};
-  if (sb.execution_mode === 'sandcovery_ephemeral_box') {
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">Sandcovery Box: ${escapeHtml(sb.sandbox_id || 'ephemeral')}</span>`);
-    if (sb.provider) pills.push(`<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">Provider: ${escapeHtml(sb.provider)}</span>`);
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">Auto-Destroyed: ${sb.destroyed ? 'Yes ✓' : 'TTL'}</span>`);
-  } else if (sb.execution_mode === 'remote_read_only_http') {
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200">Mode: Safe Read-Only Remote HTTP</span>`);
-  } else {
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200">Mode: Local Isolated Subprocess</span>`);
-  }
-  if (r.wellknown && r.wellknown.queried) {
-    pills.push(`<span class="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300">Wellknown: ${r.wellknown.found ? escapeHtml(r.wellknown.observed_status || 'indexed') : 'not listed'}</span>`);
-  }
-  document.getElementById('telemetry-strip').innerHTML = `<div class="flex flex-wrap gap-2">${pills.join('')}</div>`;
-
-  // Tool-Confusion Matrix
-  const colBox = document.getElementById('collisions-box');
-  if (r.tool_collisions && r.tool_collisions.length) {
-    colBox.classList.remove('hidden');
-    document.getElementById('collisions-list').innerHTML = r.tool_collisions.map(c => `
-      <div class="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 text-xs">
-        <div class="font-bold mono text-amber-200">${escapeHtml(c.tool_a)} ↔ ${escapeHtml(c.tool_b)} (${Math.round(c.similarity * 100)}% overlap)</div>
-        <div class="text-slate-300 mt-1">${escapeHtml(c.reason)}</div>
+    <div class="bottom-center">
+      <div class="bottom-nav-links">
+        <a href="#heroSection" class="section-step active" data-step="0">01 4D ORB</a>
+        <a href="#reasonSection" class="section-step" data-step="1">02 REASON</a>
+        <a href="#consoleSection" class="section-step" data-step="2">03 CONSOLE</a>
       </div>
-    `).join('');
-  } else {
-    colBox.classList.add('hidden');
-  }
+    </div>
 
-  // 5 Checks
-  document.getElementById('checks-grid').innerHTML = r.checks.map(chk => {
-    const stCls = {
-      PASS: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-      WARN: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-      FAIL: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-      SKIPPED: 'bg-slate-700/50 text-slate-300 border-slate-600'
-    }[chk.status] || 'bg-slate-700 text-slate-200';
-    const findingsHtml = (chk.findings || []).map(f => {
-      const fCls = f.severity === 'critical' ? 'border-rose-500/40 bg-rose-950/40' : f.severity === 'warn' ? 'border-amber-500/35 bg-amber-950/30' : 'border-sky-500/30 bg-sky-950/25';
-      const evHtml = f.evidence ? `<pre class="mt-2 p-2 rounded bg-black/50 text-[11px] mono text-slate-300 overflow-x-auto">${escapeHtml(typeof f.evidence === 'string' ? f.evidence : JSON.stringify(f.evidence, null, 2))}</pre>` : '';
+    <div class="bottom-right">
+      <span>FRAME <span class="tele-val" id="frameCounter">0001</span></span>
+      <span>TOOLPROBE / V2</span>
+    </div>
+  </footer>
+
+  <!-- THREE.JS (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    /* ============================================================
+       PART 1: TOOLPROBE LIVE BACKEND & CONSOLE LOGIC (100% PRESERVED)
+       ============================================================ */
+    let currentTab = 'benchmark';
+    let isBusy = false;
+    let triggerScenePulse = () => {};
+
+    function setStep(activeIdx) {
+      ['step-reason', 'step-connect', 'step-act', 'step-prove'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle('active', i <= activeIdx);
+      });
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['benchmark', 'demos', 'wellknown', 'custom'].forEach(t => {
+        document.getElementById('panel-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      });
+      if (tab === 'wellknown' && !document.getElementById('wk-results').innerHTML.trim()) {
+        searchWellknown();
+      }
+    }
+
+    async function initPage() {
+      document.getElementById('mcp-config-snippet').textContent = JSON.stringify({
+        mcpServers: { toolprobe: { url: window.location.origin + '/mcp' } }
+      }, null, 2);
+
+      try {
+        const h = await (await fetch('/api/health')).json();
+        const dot = document.getElementById('healthDot');
+        const txt = document.getElementById('healthReadout');
+        if (h.sandcovery_configured && h.gemini_configured) {
+          dot.className = 'led-dot';
+          txt.textContent = `SANDCOVERY + ${String(h.gemini_model || 'GEMINI').toUpperCase()} LIVE`;
+        } else if (h.sandcovery_configured || h.gemini_configured) {
+          dot.className = 'led-dot signal';
+          txt.textContent = `${h.sandcovery_configured ? 'SANDCOVERY LIVE' : 'LOCAL BOX'} · ${h.gemini_configured ? 'GEMINI LIVE' : 'GEMINI OFF'}`;
+        } else {
+          dot.className = 'led-dot dim';
+          txt.textContent = 'LOCAL SANDBOX MODE';
+        }
+
+        if (!h.custom_stdio_enabled) {
+          document.getElementById('stdio-disabled-note').classList.remove('hidden');
+          const cmdInput = document.getElementById('custom-cmd');
+          const cmdBtn = document.getElementById('custom-cmd-btn');
+          cmdInput.disabled = true;
+          cmdBtn.disabled = true;
+          cmdBtn.textContent = 'DISABLED ON PUBLIC DEMO (LOCAL ONLY)';
+        }
+      } catch (e) {
+        const txt = document.getElementById('healthReadout');
+        if (txt) txt.textContent = 'BACKEND OFFLINE';
+      }
+
+      try {
+        const demos = await (await fetch('/api/demos')).json();
+        document.getElementById('demo-cards').innerHTML = demos.map(d => {
+          const badgeCls = d.expected_verdict === 'NOT_READY'
+            ? 'badge-fail'
+            : d.expected_verdict === 'NEEDS_FIXES'
+              ? 'badge-warn'
+              : 'badge-ready';
+          return `
+            <div class="arch-card">
+              <div>
+                <div class="card-top-row">
+                  <span class="card-title">${escapeHtml(d.name)}</span>
+                  <span class="badge ${badgeCls}">${escapeHtml(d.expected_verdict)}</span>
+                </div>
+                <p class="card-desc">${escapeHtml(d.description)}</p>
+              </div>
+              <button data-demo-id="${escapeHtml(d.id)}" onclick="runAudit('demo_sandbox', this.dataset.demoId)" class="audit-trigger btn-studio primary" style="width:100%;">
+                <span>RUN 5-CHECK AUDIT</span>
+                <span>↗</span>
+              </button>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {}
+    }
+
+    function setBusy(busy, msg) {
+      isBusy = busy;
+      document.querySelectorAll('.audit-trigger').forEach(b => b.disabled = busy);
+      document.getElementById('loading-box').classList.toggle('hidden', !busy);
+      if (msg) document.getElementById('loading-text').textContent = msg;
+    }
+
+    async function runBenchmark() {
+      if (isBusy) return;
+      const useSandcovery = document.getElementById('toggle-sandcovery').checked;
+      document.getElementById('error-box').classList.add('hidden');
+      document.getElementById('report-box').classList.add('hidden');
+      document.getElementById('benchmark-box').classList.add('hidden');
+      setBusy(true, `Running 5 live Gemini tasks on messy-shop-mcp (BEFORE) & fixed-shop-mcp (AFTER) in ${useSandcovery ? 'Sandcovery boxes' : 'isolated sandboxes'}…`);
+      triggerScenePulse(0, 0, 1.0);
+      setStep(0);
+      const t1 = setTimeout(() => setStep(1), 1500);
+      const t2 = setTimeout(() => setStep(2), 5000);
+
+      try {
+        const resp = await fetch('/api/benchmark', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ use_sandcovery: useSandcovery })
+        });
+        const data = await resp.json();
+        clearTimeout(t1); clearTimeout(t2);
+        if (!resp.ok) throw new Error(data.detail || 'Benchmark failed');
+        setStep(3);
+        triggerScenePulse(0, 0, 1.2);
+        renderBenchmark(data);
+      } catch (err) {
+        clearTimeout(t1); clearTimeout(t2);
+        const errBox = document.getElementById('error-box');
+        errBox.textContent = 'BENCHMARK ERROR: ' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function renderBenchmarkColumn(run, isAfter) {
+      const sb = run.sandbox || {};
+      const sbNote = sb.execution_mode === 'sandcovery_ephemeral_box'
+        ? `SANDCOVERY BOX ${sb.sandbox_id || ''} (${sb.provider || 'cloud'}) · DESTROYED: ${sb.destroyed ? 'YES' : 'TTL'}`
+        : 'ISOLATED LOCAL SUBPROCESS';
+
+      const tasksHtml = run.tasks.map(t => {
+        const badge = t.passed
+          ? `<span class="badge badge-ready">PASS${t.recovered_from_error ? ' · RECOVERED' : ''}</span>`
+          : `<span class="badge badge-fail">FAIL</span>`;
+        const stepsHtml = (t.steps || []).map(st => `
+          <div class="trace-step ${st.is_error ? 'is-err' : ''}">
+            <div class="trace-step-head">Turn ${st.turn}: ${escapeHtml(st.tool_name)}(${escapeHtml(JSON.stringify(st.arguments))}) → ${st.is_error ? 'ERROR' : 'OK'} (${st.response_chars} chars)</div>
+            <div class="trace-step-body">${escapeHtml(st.response_preview)}</div>
+          </div>
+        `).join('');
+        return `
+          <div class="task-item">
+            <div class="task-head">
+              <div class="task-prompt">${escapeHtml(t.task_id)}: ${escapeHtml(t.prompt)}</div>
+              <div style="flex-shrink:0;">${badge}</div>
+            </div>
+            <div class="task-meta">
+              TURNS <strong>${t.turns_used}</strong> · TOKENS <strong>~${t.response_tokens}</strong>
+              ${t.failure_reason ? ` · <span class="task-fail-reason">${escapeHtml(t.failure_reason)}</span>` : ''}
+            </div>
+            <details class="trace-details">
+              <summary>INSPECT TOOL CALL TRACE (${t.steps.length} CALL${t.steps.length === 1 ? '' : 'S'})</summary>
+              <div>${stepsHtml || '<div class="trace-step-body">No tool calls made.</div>'}</div>
+              <div class="trace-step"><strong>FINAL ANSWER:</strong> ${escapeHtml(t.final_answer)}</div>
+            </details>
+          </div>
+        `;
+      }).join('');
+
       return `
-        <div class="p-3 rounded-xl border ${fCls} text-xs space-y-1">
-          <div class="font-semibold text-white">${escapeHtml(f.title)}${f.tool_name ? ` <span class="mono text-indigo-300">[${escapeHtml(f.tool_name)}]</span>` : ''}</div>
-          <div class="text-slate-300">${escapeHtml(f.detail)}</div>
-          ${evHtml}
+        <div class="card-top-row">
+          <h4 class="card-title" style="font-size:13.5px; color:${isAfter ? 'var(--ink)' : 'var(--signal)'};">${escapeHtml(run.server_label)}</h4>
+          <span class="badge ${isAfter ? 'badge-ready' : 'badge-fail'}">READINESS ${run.readiness_score}/100</span>
+        </div>
+        <div class="mono" style="margin-top:8px; font-size:10px; color:var(--ink-muted); letter-spacing:0.06em;">${escapeHtml(sbNote)}</div>
+        <div style="margin-top:14px;">
+          <div style="display:flex; justify-content:space-between; font-family:var(--mono); font-size:11px;">
+            <span style="color:var(--ink-secondary);">TASK SUCCESS RATE</span>
+            <span style="color:var(--ink); font-weight:600;">${run.tasks_passed}/${run.tasks_total} (${run.success_rate_pct}%)</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${isAfter ? '' : 'is-fail'}" style="width:${run.success_rate_pct}%;"></div>
+          </div>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><div class="mini-stat-lbl">ERRORS</div><div class="mini-stat-val">${run.error_count}</div></div>
+          <div class="mini-stat"><div class="mini-stat-lbl">RECOVERED</div><div class="mini-stat-val">${run.recovery_count}</div></div>
+          <div class="mini-stat"><div class="mini-stat-lbl">AVG TOKENS</div><div class="mini-stat-val">~${run.avg_response_tokens_per_task}</div></div>
+        </div>
+        <div class="task-list">${tasksHtml}</div>
+      `;
+    }
+
+    function renderBenchmark(b) {
+      document.getElementById('benchmark-box').classList.remove('hidden');
+      document.getElementById('bench-headline').textContent = b.headline;
+      const scoreDelta = b.after.readiness_score - b.before.readiness_score;
+      const secondKpi = b.token_reduction_pct > 0
+        ? `<div class="kpi-label">RESPONSE CONTEXT SAVINGS</div><div class="kpi-value">-${b.token_reduction_pct}% TOKENS</div>`
+        : `<div class="kpi-label">READINESS SCORE JUMP</div><div class="kpi-value">${b.before.readiness_score} → ${b.after.readiness_score} <span style="font-size:13px; color:var(--ink-secondary);">(+${scoreDelta})</span></div>`;
+
+      document.getElementById('bench-kpi-strip').innerHTML = `
+        <div class="kpi-cell">
+          <div class="kpi-label">TASK SUCCESS JUMP</div>
+          <div class="kpi-value">${b.before.success_rate_pct}% → ${b.after.success_rate_pct}% <span style="font-size:13px; color:var(--ink-secondary);">(${b.success_rate_delta_pct >= 0 ? '+' : ''}${b.success_rate_delta_pct}%)</span></div>
+        </div>
+        <div class="kpi-cell">${secondKpi}</div>
+        <div class="kpi-cell">
+          <div class="kpi-label">BENCHMARK ENGINE</div>
+          <div class="kpi-value-sm">${escapeHtml(b.model_used)} · ${(b.total_duration_ms / 1000).toFixed(1)}s</div>
         </div>
       `;
-    }).join('');
-    return `
-      <div class="glass rounded-2xl p-5 flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between gap-2">
-            <h4 class="font-semibold text-white text-sm">${escapeHtml(chk.name)}</h4>
-            <div class="flex items-center gap-1.5">
-              ${chk.score !== null && chk.score !== undefined ? `<span class="text-xs mono text-slate-400">${chk.score}/100</span>` : ''}
-              <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold mono border ${stCls}">${chk.status}</span>
+      document.getElementById('bench-before-col').innerHTML = renderBenchmarkColumn(b.before, false);
+      document.getElementById('bench-after-col').innerHTML = renderBenchmarkColumn(b.after, true);
+      document.getElementById('benchmark-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function loadWellknownStats() {
+      try {
+        const res = await (await fetch('/api/wellknown/stats')).json();
+        if (res.ok && res.stats && res.stats.agents) {
+          const s = res.stats;
+          const unverified = (s.unavailable || 0) + (s.unknown || 0);
+          const bar = document.getElementById('wk-stats-bar');
+          bar.innerHTML = `<strong>WELLKNOWN LIVE INDEX:</strong> ${Number(s.agents).toLocaleString()} indexed · <strong>${Number(s.live).toLocaleString()} live</strong> · ${Number(unverified).toLocaleString()} unavailable/unknown`;
+          bar.classList.remove('hidden');
+        }
+      } catch (e) {}
+    }
+
+    async function searchWellknown() {
+      loadWellknownStats();
+      const q = document.getElementById('wk-query').value.trim() || 'weather';
+      const box = document.getElementById('wk-results');
+      box.innerHTML = '<div class="mono" style="font-size:11px; color:var(--ink-muted);">Querying live Wellknown MCP index…</div>';
+      try {
+        const data = await (await fetch('/api/wellknown/search?q=' + encodeURIComponent(q))).json();
+        if (data.error) {
+          box.innerHTML = `<div class="note-signal">${escapeHtml(data.error)}</div>`;
+          return;
+        }
+        if (!data.servers || !data.servers.length) {
+          box.innerHTML = '<div class="mono" style="font-size:11px; color:var(--ink-muted);">No live remote MCP servers matched that query.</div>';
+          return;
+        }
+        box.innerHTML = data.servers.map(s => `
+          <div class="arch-card">
+            <div>
+              <div class="card-top-row">
+                <span class="card-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.name)}</span>
+                <span class="badge ${s.status === 'live' ? 'badge-ready' : 'badge-skip'}">${escapeHtml(s.status)}${s.verified ? ' · VERIFIED' : ''}</span>
+              </div>
+              <p class="card-desc">${escapeHtml(s.description || 'Indexed on Wellknown')}</p>
+              <div class="mono" style="font-size:10.5px; color:var(--ink-muted); margin-top:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.endpoint || 'No remote URL declared')}</div>
+              ${s.status_reason ? `<div class="mono" style="font-size:10px; color:var(--ink-faint); margin-top:4px;">${escapeHtml(s.status_reason)}</div>` : ''}
             </div>
+            ${s.endpoint
+              ? `<button data-endpoint="${escapeHtml(s.endpoint)}" data-wk="${escapeHtml(s.handle || s.id)}" onclick="runAudit('remote_url', this.dataset.endpoint, this.dataset.wk)" class="audit-trigger btn-studio" style="width:100%;">AUDIT USABILITY (READ-ONLY) ↗</button>`
+              : '<span class="mono" style="font-size:10px; color:var(--ink-muted);">LOCAL / NON-HTTP ENTRY</span>'}
           </div>
-          <p class="mt-2 text-xs text-slate-300 leading-relaxed">${escapeHtml(chk.summary)}</p>
-          ${findingsHtml ? `<div class="mt-3 space-y-2">${findingsHtml}</div>` : ''}
-        </div>
-        <details class="mt-4 pt-3 border-t border-slate-800/80 text-xs">
-          <summary class="cursor-pointer text-indigo-300 hover:text-indigo-200 select-none">View Raw JSON Proof</summary>
-          <pre class="mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] mono text-slate-300 overflow-x-auto max-h-60">${escapeHtml(JSON.stringify(chk.raw_proof, null, 2))}</pre>
-        </details>
-      </div>
-    `;
-  }).join('');
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="note-signal">SEARCH ERROR: ${escapeHtml(err.message)}</div>`;
+      }
+    }
 
-  // Fixes & Badge
-  const fixesEl = document.getElementById('fixes-list');
-  fixesEl.innerHTML = (!r.ai_fixes || !r.ai_fixes.length)
-    ? '<li class="text-emerald-300">No fixes required — this MCP server is ready for autonomous AI agents.</li>'
-    : r.ai_fixes.map(f => `<li class="flex gap-2"><span class="text-indigo-400 font-bold">→</span><span>${escapeHtml(f)}</span></li>`).join('');
-  document.getElementById('badge-md').textContent = r.readme_badge_markdown || '';
+    function runCustomUrl() {
+      const val = document.getElementById('custom-url').value.trim();
+      const tok = document.getElementById('custom-token').value.trim() || null;
+      if (!val) return alert('Paste a remote MCP URL first');
+      runAudit('remote_url', val, null, tok);
+    }
 
-  // Auto-Rewritten Manifest Patch
-  document.getElementById('patch-json').textContent = r.suggested_manifest_patch
-    ? JSON.stringify(r.suggested_manifest_patch, null, 2)
-    : JSON.stringify(r.agent_gate_decision, null, 2);
+    function runCustomCmd() {
+      const val = document.getElementById('custom-cmd').value.trim();
+      if (!val) return alert('Enter a stdio MCP command first');
+      runAudit('stdio_command', val);
+    }
 
-  document.getElementById('report-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
+    async function runAudit(targetType, target, wellknownId = null, authToken = null) {
+      if (isBusy) return;
+      const useSandcovery = document.getElementById('toggle-sandcovery').checked;
+      document.getElementById('error-box').classList.add('hidden');
+      document.getElementById('report-box').classList.add('hidden');
+      document.getElementById('benchmark-box').classList.add('hidden');
+      setBusy(true, targetType === 'remote_url'
+        ? `Auditing ${target} in Safe Read-Only Mode…`
+        : `Running 5-check Agent Usability Audit on ${target} in ${useSandcovery ? 'Sandcovery box' : 'isolated sandbox'}…`);
+      triggerScenePulse(0, 0, 1.0);
 
-async function copyText(text, btnId, origLabel) {
-  const btn = document.getElementById(btnId);
-  try { await navigator.clipboard.writeText(text); } catch (e) {
-    const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
-  }
-  btn.textContent = 'Copied ✓';
-  setTimeout(() => btn.textContent = origLabel, 1500);
-}
-function copyMcpConfig() { copyText(document.getElementById('mcp-config-snippet').textContent, 'copy-btn', 'Copy MCP Config'); }
-function copyBadge() { copyText(document.getElementById('badge-md').textContent, 'copy-badge-btn', 'Copy Badge MD'); }
-function copyPatch() { copyText(document.getElementById('patch-json').textContent, 'copy-patch-btn', 'Copy JSON Patch'); }
+      setStep(0);
+      const t1 = setTimeout(() => setStep(1), 800);
+      const t2 = setTimeout(() => setStep(2), 2500);
 
-function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
-}
+      try {
+        const body = { target_type: targetType, target: target, use_sandcovery: useSandcovery, wellknown_id: wellknownId };
+        if (authToken) body.auth_token = authToken;
+        const resp = await fetch('/api/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await resp.json();
+        clearTimeout(t1); clearTimeout(t2);
+        if (!resp.ok) throw new Error(data.detail || 'Audit failed');
+        setStep(3);
+        triggerScenePulse(0, 0, 1.15);
+        renderReport(data);
+      } catch (err) {
+        clearTimeout(t1); clearTimeout(t2);
+        const errBox = document.getElementById('error-box');
+        errBox.textContent = 'AUDIT ERROR: ' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        setBusy(false);
+      }
+    }
 
-initPage();
-</script>
+    function renderReport(r) {
+      document.getElementById('report-box').classList.remove('hidden');
+
+      const vCard = document.getElementById('verdict-card');
+      vCard.className = 'verdict-header-box ' + (r.verdict === 'NOT_READY' ? 'is-fail' : r.verdict === 'READY' ? 'is-ready' : '');
+
+      const badge = document.getElementById('verdict-badge');
+      const bCls = r.verdict === 'READY' ? 'badge-ready' : r.verdict === 'NOT_READY' ? 'badge-fail' : 'badge-warn';
+      badge.className = 'badge ' + bCls;
+      badge.style.fontSize = '13px';
+      badge.style.padding = '6px 12px';
+      badge.textContent = r.verdict;
+
+      document.getElementById('score-badge').textContent = `READINESS ${r.readiness_score}/100`;
+      document.getElementById('report-target').textContent = r.target;
+      document.getElementById('report-ai-summary').textContent = r.ai_summary || r.verdict_reason;
+      document.getElementById('meta-duration').textContent = r.total_duration_ms + ' ms';
+      document.getElementById('meta-tools').textContent = r.tools_discovered + (r.tool_names.length ? ` (${r.tool_names.slice(0, 4).join(', ')})` : '');
+      const sinfo = r.server_info || {};
+      document.getElementById('meta-server').textContent = sinfo.name ? `${sinfo.name} ${sinfo.version || ''}` : 'N/A';
+
+      const pills = [];
+      const sb = r.sandbox || {};
+      if (sb.execution_mode === 'sandcovery_ephemeral_box') {
+        pills.push(`<span class="tele-pill">SANDCOVERY BOX: ${escapeHtml(sb.sandbox_id || 'ephemeral')}</span>`);
+        if (sb.provider) pills.push(`<span class="tele-pill">PROVIDER: ${escapeHtml(sb.provider)}</span>`);
+        pills.push(`<span class="tele-pill">AUTO-DESTROYED: ${sb.destroyed ? 'YES' : 'TTL'}</span>`);
+      } else if (sb.execution_mode === 'remote_read_only_http') {
+        pills.push('<span class="tele-pill">MODE: SAFE READ-ONLY REMOTE HTTP</span>');
+      } else {
+        pills.push('<span class="tele-pill">MODE: LOCAL ISOLATED SUBPROCESS</span>');
+      }
+      if (r.wellknown && r.wellknown.queried) {
+        pills.push(`<span class="tele-pill">WELLKNOWN: ${r.wellknown.found ? escapeHtml(r.wellknown.observed_status || 'indexed') : 'not listed'}</span>`);
+      }
+      document.getElementById('telemetry-strip').innerHTML = pills.join('');
+
+      const colBox = document.getElementById('collisions-box');
+      if (r.tool_collisions && r.tool_collisions.length) {
+        colBox.classList.remove('hidden');
+        document.getElementById('collisions-list').innerHTML = r.tool_collisions.map(c => `
+          <div class="arch-card" style="padding:14px;">
+            <div class="mono" style="font-size:12px; font-weight:600; color:var(--signal);">${escapeHtml(c.tool_a)} ↔ ${escapeHtml(c.tool_b)} (${Math.round(c.similarity * 100)}% OVERLAP)</div>
+            <div class="card-desc" style="margin-top:6px;">${escapeHtml(c.reason)}</div>
+          </div>
+        `).join('');
+      } else {
+        colBox.classList.add('hidden');
+      }
+
+      document.getElementById('checks-grid').innerHTML = r.checks.map(chk => {
+        const stCls = { PASS: 'badge-ready', WARN: 'badge-warn', FAIL: 'badge-fail', SKIPPED: 'badge-skip' }[chk.status] || 'badge-skip';
+        const findingsHtml = (chk.findings || []).map(f => {
+          const sevCls = f.severity === 'critical' ? 'sev-critical' : f.severity === 'warn' ? 'sev-warn' : '';
+          const evHtml = f.evidence ? `<pre class="code-pre" style="margin-top:8px; max-height:150px;">${escapeHtml(typeof f.evidence === 'string' ? f.evidence : JSON.stringify(f.evidence, null, 2))}</pre>` : '';
+          return `
+            <div class="finding-item ${sevCls}">
+              <div class="finding-title">${escapeHtml(f.title)}${f.tool_name ? ` <span class="mono" style="color:var(--ink-muted);">[${escapeHtml(f.tool_name)}]</span>` : ''}</div>
+              <div class="finding-detail">${escapeHtml(f.detail)}</div>
+              ${evHtml}
+            </div>
+          `;
+        }).join('');
+        return `
+          <div class="arch-card" style="background:rgba(17,18,20,0.95);">
+            <div>
+              <div class="card-top-row">
+                <h4 class="card-title">${escapeHtml(chk.name)}</h4>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  ${chk.score !== null && chk.score !== undefined ? `<span class="mono" style="font-size:11px; color:var(--ink-muted);">${chk.score}/100</span>` : ''}
+                  <span class="badge ${stCls}">${chk.status}</span>
+                </div>
+              </div>
+              <p class="card-desc">${escapeHtml(chk.summary)}</p>
+              ${findingsHtml ? `<div style="margin-top:10px;">${findingsHtml}</div>` : ''}
+            </div>
+            <details class="trace-details">
+              <summary>VIEW RAW JSON PROOF</summary>
+              <pre class="code-pre">${escapeHtml(JSON.stringify(chk.raw_proof, null, 2))}</pre>
+            </details>
+          </div>
+        `;
+      }).join('');
+
+      const fixesEl = document.getElementById('fixes-list');
+      fixesEl.innerHTML = (!r.ai_fixes || !r.ai_fixes.length)
+        ? '<li style="color:var(--ink);">No fixes required — this MCP server is ready for autonomous AI agents.</li>'
+        : r.ai_fixes.map(f => `<li><span class="fixes-arrow">→</span><span>${escapeHtml(f)}</span></li>`).join('');
+      document.getElementById('badge-md').textContent = r.readme_badge_markdown || '';
+      document.getElementById('patch-json').textContent = r.suggested_manifest_patch
+        ? JSON.stringify(r.suggested_manifest_patch, null, 2)
+        : JSON.stringify(r.agent_gate_decision, null, 2);
+
+      document.getElementById('report-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function copyText(text, btnId, origLabel) {
+      const btn = document.getElementById(btnId);
+      try { await navigator.clipboard.writeText(text); } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      }
+      btn.textContent = 'COPIED ✓';
+      setTimeout(() => btn.textContent = origLabel, 1500);
+    }
+    function copyMcpConfig() { copyText(document.getElementById('mcp-config-snippet').textContent, 'copy-btn', 'COPY MCP CONFIG'); }
+    function copyBadge() { copyText(document.getElementById('badge-md').textContent, 'copy-badge-btn', 'COPY BADGE'); }
+    function copyPatch() { copyText(document.getElementById('patch-json').textContent, 'copy-patch-btn', 'COPY PATCH'); }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    document.getElementById('wk-query').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchWellknown();
+    });
+
+    initPage();
+
+    /* ============================================================
+       PART 2: TOUCHABLE 4D TESSERACT ORB + FIXED-FEEL SCROLL MORPH
+       Three.js WebGL GPU Particle System (36,000 monochrome nodes)
+         01 / 4D TESSERACT ORB: True 4D hypercube (XW + YZ rotation)
+              suspended inside a cursor-reactive spherical orb
+         02 / SCHEMA FRACTURE:  Twin colliding particle clusters
+         03 / CALIBRATED RING:  Clean orbital precision ring behind Console
+       ============================================================ */
+    (function () {
+      const $ = (s) => document.querySelector(s);
+      const canvas = document.getElementById('surfaceCanvas');
+      const heroLayer = document.getElementById('heroLayer');
+      const reasonLayer = document.getElementById('reasonLayer');
+      const storyTrack = document.getElementById('storyTrack');
+      const consoleSection = document.getElementById('consoleSection');
+      const stateReadout = $('#stateReadout');
+      const coordReadout = $('#coordReadout');
+      const bottomStatus = $('#bottomStatus');
+      const frameCounter = $('#frameCounter');
+      const reticle = $('#pointerReticle');
+      const stepLinks = Array.from(document.querySelectorAll('.section-step'));
+
+      const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+
+      /* Reason Accordion Interaction */
+      const reasonRows = Array.from(document.querySelectorAll('.reason-row'));
+      reasonRows.forEach((row) => {
+        const activate = () => {
+          reasonRows.forEach((r) => r.classList.remove('open'));
+          row.classList.add('open');
+          triggerScenePulse(1.4, 0.0, 0.85);
+        };
+        row.addEventListener('click', activate);
+        row.addEventListener('mouseenter', activate);
+      });
+
+      /* Compute scroll progress s in [0, 2]:
+         0.0 = Hero (01 4D Orb)
+         1.0 = Reason (02 Fracture Field, fixed-feel crossfade!)
+         2.0 = Console (03 Calibrated Ring) */
+      function computeScrollProgress() {
+        const y = Math.max(0, window.scrollY);
+        const trackTop = storyTrack.offsetTop;
+        const trackScrollable = Math.max(1, storyTrack.offsetHeight - window.innerHeight);
+        const consoleTop = consoleSection.offsetTop;
+
+        if (y <= trackTop + trackScrollable) {
+          // 0 -> 1.15 across the sticky fixed-feel story track
+          const p = clamp((y - trackTop) / trackScrollable, 0, 1);
+          return p * 1.15;
+        }
+        const rem = Math.max(1, consoleTop - (trackTop + trackScrollable));
+        const p2 = clamp((y - (trackTop + trackScrollable)) / rem, 0, 1);
+        return 1.15 + p2 * 0.85;
+      }
+
+      /* Update Sticky Cross-Fade Layers so page feels pinned while scrolling */
+      function updateStoryLayers(s) {
+        const heroAlpha = 1 - smoothstep(0.18, 0.62, s);
+        const reasonIn = smoothstep(0.42, 0.85, s);
+        const reasonOut = 1 - smoothstep(1.22, 1.65, s);
+        const reasonAlpha = reasonIn * reasonOut;
+
+        if (heroLayer) {
+          heroLayer.style.opacity = heroAlpha.toFixed(3);
+          heroLayer.style.transform = `translate3d(0, ${(-s * 18).toFixed(1)}px, 0)`;
+          heroLayer.classList.toggle('inactive', heroAlpha < 0.2);
+        }
+        if (reasonLayer) {
+          reasonLayer.style.opacity = reasonAlpha.toFixed(3);
+          const ry = (1 - reasonIn) * 20 - (1 - reasonOut) * 18;
+          reasonLayer.style.transform = `translate3d(0, ${ry.toFixed(1)}px, 0)`;
+          reasonLayer.classList.toggle('inactive', reasonAlpha < 0.2);
+        }
+        // Softly dim canvas behind Console so results stay razor-legible
+        if (canvas) {
+          const consoleDim = smoothstep(1.35, 1.95, s);
+          canvas.style.opacity = (1 - consoleDim * 0.68).toFixed(3);
+        }
+      }
+
+      if (!canvas || typeof THREE === 'undefined') {
+        window.addEventListener('scroll', () => updateStoryLayers(computeScrollProgress()), { passive: true });
+        updateStoryLayers(computeScrollProgress());
+        return;
+      }
+
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const TAU = Math.PI * 2;
+      const FOV = 32, CAM_Z = 13.5;
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
+      } catch (e) {
+        window.addEventListener('scroll', () => updateStoryLayers(computeScrollProgress()), { passive: true });
+        updateStoryLayers(computeScrollProgress());
+        return;
+      }
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 0.1, 100);
+      camera.position.set(0, 0, CAM_Z);
+
+      const DPR = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(DPR);
+      renderer.setSize(innerWidth, innerHeight);
+
+      const P = innerWidth < 720 ? 18000 : 36000;
+      const countEl = $('#particleCountVal');
+      if (countEl) countEl.textContent = Math.round(P / 1000) + 'K';
+
+      /* ---------- Generate 4D Tesseract (16 vertices, 32 edges) + Fibonacci Orb ---------- */
+      const verts4 = [];
+      for (let m = 0; m < 16; m++) {
+        verts4.push([
+          (m & 1) ? 1 : -1,
+          (m & 2) ? 1 : -1,
+          (m & 4) ? 1 : -1,
+          (m & 8) ? 1 : -1
+        ]);
+      }
+      const edges4 = [];
+      for (let i = 0; i < 16; i++) {
+        for (let b = 0; b < 4; b++) {
+          const j = i ^ (1 << b);
+          if (j > i) edges4.push([verts4[i], verts4[j]]);
+        }
+      }
+
+      const pos4A = new Float32Array(P * 3); // x,y,z of 4D point (or orb xyz)
+      const meta1 = new Float32Array(P * 4); // x: w4 (or 0), y: kind (0=orb,1=tesseractEdge,2=tesseractVert), z: seed1, w: seed2
+      const fracAttr = new Float32Array(P * 4); // State 02: fractured twin-cluster base xyz + clusterId
+      const ringAttr = new Float32Array(P * 3); // State 03: calibrated concentric ring angle, radius, layer
+      const randAttr = new Float32Array(P * 3);
+
+      const GOLD = Math.PI * (3 - Math.sqrt(5));
+      const TESS_EDGE_COUNT = Math.floor(P * 0.34);
+      const TESS_VERT_COUNT = Math.floor(P * 0.04);
+      const ORB_COUNT = P - TESS_EDGE_COUNT - TESS_VERT_COUNT;
+
+      for (let i = 0; i < P; i++) {
+        const i3 = i * 3;
+        const i4 = i * 4;
+        const r1 = Math.random(), r2 = Math.random(), r3 = Math.random();
+        randAttr[i3] = r1; randAttr[i3 + 1] = r2; randAttr[i3 + 2] = r3;
+
+        // --- STATE 01: 4D TESSERACT INSIDE SPHERICAL PARTICLE ORB ---
+        if (i < TESS_EDGE_COUNT) {
+          const e = edges4[i % edges4.length];
+          const t = Math.random();
+          const jitter = 0.018;
+          pos4A[i3]     = e[0][0] + (e[1][0] - e[0][0]) * t + (Math.random() - 0.5) * jitter;
+          pos4A[i3 + 1] = e[0][1] + (e[1][1] - e[0][1]) * t + (Math.random() - 0.5) * jitter;
+          pos4A[i3 + 2] = e[0][2] + (e[1][2] - e[0][2]) * t + (Math.random() - 0.5) * jitter;
+          const w4      = e[0][3] + (e[1][3] - e[0][3]) * t + (Math.random() - 0.5) * jitter;
+          meta1[i4] = w4; meta1[i4 + 1] = 1.0; meta1[i4 + 2] = r1; meta1[i4 + 3] = r2;
+        } else if (i < TESS_EDGE_COUNT + TESS_VERT_COUNT) {
+          const v = verts4[i % 16];
+          const spread = 0.08;
+          pos4A[i3]     = v[0] + (Math.random() - 0.5) * spread;
+          pos4A[i3 + 1] = v[1] + (Math.random() - 0.5) * spread;
+          pos4A[i3 + 2] = v[2] + (Math.random() - 0.5) * spread;
+          meta1[i4] = v[3] + (Math.random() - 0.5) * spread;
+          meta1[i4 + 1] = 2.0; meta1[i4 + 2] = r1; meta1[i4 + 3] = r2;
+        } else {
+          // Outer Spherical Fibonacci Particle Orb (shell + subtle inner halo)
+          const k = i - (TESS_EDGE_COUNT + TESS_VERT_COUNT);
+          const y = 1 - (2 * (k + 0.5)) / ORB_COUNT;
+          const rad = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = k * GOLD;
+          const shellR = 2.42 + (Math.random() - 0.5) * 0.14;
+          pos4A[i3]     = Math.cos(theta) * rad * shellR;
+          pos4A[i3 + 1] = y * shellR;
+          pos4A[i3 + 2] = Math.sin(theta) * rad * shellR;
+          meta1[i4] = 0.0; meta1[i4 + 1] = 0.0; meta1[i4 + 2] = r1; meta1[i4 + 3] = r2;
+        }
+
+        // --- STATE 02: FRACTURED TWIN-CLUSTER SCHEMA STORM ---
+        const cluster = (i % 2 === 0) ? -1 : 1;
+        const u = Math.random() * TAU;
+        const cosP = Math.random() * 2 - 1;
+        const sinP = Math.sqrt(Math.max(0, 1 - cosP * cosP));
+        const cr = (0.45 + Math.pow(Math.random(), 0.55) * 1.45);
+        fracAttr[i4]     = cluster * 0.85 + Math.cos(u) * sinP * cr;
+        fracAttr[i4 + 1] = cluster * 0.35 + cosP * cr * 0.88;
+        fracAttr[i4 + 2] = Math.sin(u) * sinP * cr;
+        fracAttr[i4 + 3] = cluster > 0 ? 1.0 : 0.0;
+
+        // --- STATE 03: CALIBRATED CONCENTRIC ORBITAL RING ---
+        const ringBand = Math.floor(Math.random() * 4);
+        const bandR = [1.15, 1.85, 2.55, 3.35][ringBand] + (Math.random() - 0.5) * 0.14;
+        ringAttr[i3]     = (i / P) * TAU * 13.0 + Math.random() * 0.2;
+        ringAttr[i3 + 1] = bandR;
+        ringAttr[i3 + 2] = ringBand / 3.0;
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(pos4A, 3));
+      geometry.setAttribute('aMeta1', new THREE.BufferAttribute(meta1, 4));
+      geometry.setAttribute('aFrac', new THREE.BufferAttribute(fracAttr, 4));
+      geometry.setAttribute('aRing', new THREE.BufferAttribute(ringAttr, 3));
+      geometry.setAttribute('aRand', new THREE.BufferAttribute(randAttr, 3));
+
+      const rippleData = [
+        new THREE.Vector4(0, 0, -100, 0),
+        new THREE.Vector4(0, 0, -100, 0),
+        new THREE.Vector4(0, 0, -100, 0),
+        new THREE.Vector4(0, 0, -100, 0)
+      ];
+      let rippleIdx = 0;
+      let latestTime = 0;
+
+      triggerScenePulse = function (wx, wy, strength) {
+        rippleData[rippleIdx].set(wx, wy, latestTime, strength || 1.0);
+        rippleIdx = (rippleIdx + 1) % 4;
+      };
+
+      const vertexShader = `
+        attribute vec4 aMeta1;
+        attribute vec4 aFrac;
+        attribute vec3 aRing;
+        attribute vec3 aRand;
+
+        uniform float uTime, uT, uPhase, uPx, uSize;
+        uniform vec3 uOrbC, uFracC, uRingC;
+        uniform float uOrbS, uFracS, uRingS;
+        uniform vec2 uTouch;
+        uniform vec2 uTouchVel;
+        uniform float uTouchPower;
+        uniform vec4 uRipples[4];
+
+        varying vec3 vCol;
+        varying float vAlpha;
+
+        #define PI 3.14159265
+        #define TAU 6.28318530
+
+        mat3 rotX(float a){ float c=cos(a), s=sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
+        mat3 rotY(float a){ float c=cos(a), s=sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
+        mat3 rotZ(float a){ float c=cos(a), s=sin(a); return mat3(c,s,0.0, -s,c,0.0, 0.0,0.0,1.0); }
+
+        /* Cursor slicing/repulsion + click shockwave ripples */
+        vec3 applyCursorField(vec3 worldPos, out float excite) {
+          vec2 delta = worldPos.xy - uTouch;
+          float d = length(delta);
+          vec2 away = d > 0.001 ? delta / d : vec2(0.0, 1.0);
+
+          // Part particles smoothly when cursor slices through the orb
+          float repel = exp(-d * d * 0.55) * uTouchPower;
+          vec2 swirl = vec2(-away.y, away.x) * sin(d * 4.5 - uTime * 4.2) * exp(-d * 0.75) * uTouchPower * 0.22;
+          vec2 push = away * repel * 0.72 + uTouchVel * repel * 0.55 + swirl;
+
+          float zLift = repel * 0.85;
+          float glow = repel;
+
+          for (int i = 0; i < 4; i++) {
+            float age = uTime - uRipples[i].z;
+            if (age > 0.0 && age < 2.8) {
+              vec2 rDelta = worldPos.xy - uRipples[i].xy;
+              float rd = length(rDelta);
+              vec2 rDir = rd > 0.001 ? rDelta / rd : vec2(1.0, 0.0);
+              float radius = age * 3.9;
+              float band = exp(-pow(rd - radius, 2.0) * 3.4);
+              float fade = exp(-age * 1.15) * uRipples[i].w;
+              float wave = sin((rd - radius) * 7.2) * band * fade;
+              push += rDir * wave * 0.48;
+              zLift += wave * 0.55;
+              glow += band * fade * 0.95;
+            }
+          }
+
+          excite = clamp(glow, 0.0, 1.4);
+          return worldPos + vec3(push.x, push.y, zLift);
+        }
+
+        /* 01: True 4D Tesseract rotating in XW + YZ planes inside Particle Orb */
+        vec3 shape4DOrb(out vec3 c, out float a, out float s) {
+          float kind = aMeta1.y;
+          float t = uTime;
+          vec3 p3;
+          float depthBoost = 0.5;
+
+          if (kind > 0.5) {
+            // 4D hypercube coordinates (x, y, z, w)
+            vec4 p4 = vec4(position.x, position.y, position.z, aMeta1.x);
+
+            // Rotate in XW plane
+            float a1 = t * 0.42;
+            float c1 = cos(a1), s1 = sin(a1);
+            p4 = vec4(p4.x * c1 - p4.w * s1, p4.y, p4.z, p4.x * s1 + p4.w * c1);
+
+            // Rotate in ZW plane
+            float a2 = t * 0.29;
+            float c2 = cos(a2), s2 = sin(a2);
+            p4 = vec4(p4.x, p4.y, p4.z * c2 - p4.w * s2, p4.z * s2 + p4.w * c2);
+
+            // Rotate in XY plane
+            float a3 = t * 0.16;
+            float c3 = cos(a3), s3 = sin(a3);
+            p4 = vec4(p4.x * c3 - p4.y * s3, p4.x * s3 + p4.y * c3, p4.z, p4.w);
+
+            // Perspective projection 4D -> 3D
+            float wDist = 2.75;
+            float persp = 1.95 / (wDist - p4.w);
+            p3 = p4.xyz * persp;
+            depthBoost = clamp(0.45 + p4.w * 0.35, 0.15, 1.0);
+          } else {
+            // Outer geodesic particle orb breathing subtly around the 4D hypercube
+            vec3 n = normalize(position);
+            float breath = 1.0 + 0.035 * sin(position.x * 2.2 + t * 0.9) * cos(position.y * 2.2 - t * 0.7);
+            p3 = rotY(t * 0.11) * rotX(0.24 + 0.06 * sin(t * 0.35)) * (position * breath);
+            depthBoost = 0.5 + 0.5 * normalize(p3).z;
+          }
+
+          vec3 worldP = uOrbC + p3 * uOrbS;
+          float excite = 0.0;
+          worldP = applyCursorField(worldP, excite);
+
+          vec3 graphite = vec3(0.32, 0.33, 0.37);
+          vec3 bone = vec3(0.96, 0.96, 0.98);
+          vec3 signal = vec3(1.0, 0.34, 0.20);
+
+          if (kind > 1.5) {
+            // 4D Tesseract vertices — crisp bone white beacons
+            c = mix(bone, signal, smoothstep(0.65, 1.2, excite) * 0.65);
+            a = 0.72 + 0.28 * depthBoost;
+            s = 1.25 + 0.45 * excite;
+          } else if (kind > 0.5) {
+            // 4D Tesseract edges — sharp silver-white wireframe lattice
+            c = mix(vec3(0.64, 0.65, 0.70), bone, clamp(0.35 + 0.65 * depthBoost + 0.45 * excite, 0.0, 1.0));
+            c = mix(c, signal, smoothstep(0.75, 1.3, excite) * 0.55);
+            a = 0.34 + 0.56 * depthBoost + 0.25 * excite;
+            s = 0.88 + 0.35 * excite;
+          } else {
+            // Outer Spherical Particle Orb with subtle latitude contours
+            float latRing = smoothstep(0.92, 0.99, abs(sin(p3.y * 5.2)));
+            c = mix(graphite, bone, clamp(0.18 + 0.52 * depthBoost + 0.35 * latRing + 0.55 * excite, 0.0, 1.0));
+            c = mix(c, signal, smoothstep(0.65, 1.25, excite) * 0.52);
+            a = (0.10 + 0.42 * depthBoost + 0.16 * latRing) + 0.38 * excite;
+            s = 0.74 + 0.22 * latRing + 0.38 * excite;
+          }
+          return worldP;
+        }
+
+        /* 02: Fractured Colliding Clusters (Schema Chaos) */
+        vec3 shapeFracture(out vec3 c, out float a, out float s) {
+          float t = uTime;
+          float cid = aFrac.w;
+          vec3 p = aFrac.xyz;
+
+          // Subtle erratic vibration symbolizing schema ambiguity & collisions
+          float jitter = sin(t * 2.1 + aRand.x * 28.0) * 0.08;
+          p.x += jitter * (cid > 0.5 ? 1.0 : -1.0);
+          p.y += cos(t * 1.7 + aRand.y * 22.0) * 0.07;
+
+          mat3 R = rotY(t * 0.18 * (cid > 0.5 ? 1.0 : -0.75)) * rotX(0.32);
+          vec3 q = R * p;
+          vec3 worldP = uFracC + q * uFracS;
+
+          float excite = 0.0;
+          worldP = applyCursorField(worldP, excite);
+
+          float overlapZone = exp(-length(q.xy) * 1.35);
+          vec3 graphite = vec3(0.32, 0.33, 0.38);
+          vec3 bone = vec3(0.95, 0.95, 0.97);
+          vec3 signal = vec3(1.0, 0.34, 0.20);
+
+          c = mix(graphite, bone, clamp(0.28 + 0.55 * aRand.z + 0.45 * excite, 0.0, 1.0));
+          // Subtle vermilion tension right at the collision core
+          c = mix(c, signal, overlapZone * 0.42 + smoothstep(0.68, 1.25, excite) * 0.5);
+
+          a = 0.16 + 0.48 * aRand.y + 0.28 * overlapZone + 0.32 * excite;
+          s = 0.76 + 0.30 * overlapZone + 0.34 * excite;
+          return worldP;
+        }
+
+        /* 03: Calibrated Concentric Orbital Ring (Clean Precision State) */
+        vec3 shapeRing(out vec3 c, out float a, out float s) {
+          float t = uTime;
+          float ang = aRing.x + t * (0.12 - aRing.z * 0.06);
+          float rad = aRing.y;
+          float zOff = (aRand.x - 0.5) * 0.26;
+          vec3 p = vec3(cos(ang) * rad, sin(ang) * rad, zOff);
+          p = rotX(0.72) * rotZ(0.24) * p;
+
+          vec3 worldP = uRingC + p * uRingS;
+          float excite = 0.0;
+          worldP = applyCursorField(worldP, excite);
+
+          float tick = smoothstep(0.94, 0.995, abs(cos(ang * 12.0)));
+          vec3 graphite = vec3(0.30, 0.31, 0.35);
+          vec3 bone = vec3(0.94, 0.94, 0.96);
+
+          c = mix(graphite, bone, clamp(0.25 + 0.55 * tick + 0.45 * excite, 0.0, 1.0));
+          a = 0.14 + 0.34 * tick + 0.28 * excite;
+          s = 0.70 + 0.28 * tick + 0.30 * excite;
+          return worldP;
+        }
+
+        /* Helical architectural transition lane between morph states */
+        vec3 streamPt(vec3 a, vec3 b, float s, vec3 pu, vec3 pv, float lane, float laneAng, float sh){
+          vec3 base = mix(a, b, s);
+          float env = sin(PI * s);
+          base += pu * sin(s * TAU * 0.9 + uTime * 0.85) * 1.35 * env;
+          base += pv * cos(s * TAU * 0.8 - uTime * 0.65) * 0.95 * env;
+          float ang = laneAng + s * (3.0 + 2.2 * sh) - uTime * (0.7 + 0.5 * sh);
+          base += (pu * cos(ang) + pv * sin(ang)) * lane;
+          return base;
+        }
+
+        void main() {
+          vec3 cA, cB, pA, pB, oA, oB;
+          float aA, aB, sA, sB;
+
+          if (uPhase < 0.5) {
+            pA = shape4DOrb(cA, aA, sA);
+            pB = shapeFracture(cB, aB, sB);
+            oA = uOrbC; oB = uFracC;
+          } else {
+            pA = shapeFracture(cA, aA, sA);
+            pB = shapeRing(cB, aB, sB);
+            oA = uFracC; oB = uRingC;
+          }
+
+          vec3 dir = normalize(oB - oA + vec3(0.0001));
+          float lead = clamp(0.5 + 0.5 * dot(pA - oA, dir) / 4.5, 0.0, 1.0);
+          float d = clamp(0.52 * aRand.z + 0.48 * (1.0 - lead), 0.0, 1.0);
+          float lt = clamp((uT - d * 0.46) / 0.54, 0.0, 1.0);
+          lt = lt * lt * (3.0 - 2.0 * lt);
+          float mid = sin(PI * lt);
+
+          vec3 pu = normalize(cross(dir, vec3(0.0, 0.0, 1.0)) + vec3(0.0001));
+          vec3 pv = cross(dir, pu);
+          float strand = floor(aRand.x * 16.0);
+          float sh = fract(sin(strand * 12.9898) * 43758.5453);
+          float lane = 0.42 + 1.65 * sh + (aRand.y - 0.5) * 0.1;
+          float la = sh * TAU + strand * 0.7;
+          vec3 m1 = streamPt(oA, oB, 0.30, pu, pv, lane, la, sh);
+          vec3 m2 = streamPt(oA, oB, 0.72, pu, pv, lane, la, sh);
+
+          float il = 1.0 - lt;
+          vec3 pos = il*il*il * pA + 3.0*il*il*lt * m1 + 3.0*il*lt*lt * m2 + lt*lt*lt * pB;
+
+          vCol = mix(cA, cB, lt);
+          vCol = mix(vCol, vec3(0.95, 0.95, 0.97), 0.16 * mid);
+          vAlpha = mix(aA, aB, lt) * (1.0 - 0.30 * mid);
+
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float sz = uSize * mix(sA, sB, lt) * (1.0 + 0.14 * mid);
+          gl_PointSize = clamp(sz * uPx / (-mv.z), 1.0, 10.0);
+        }
+      `;
+
+      const fragmentShader = `
+        varying vec3 vCol;
+        varying float vAlpha;
+        void main() {
+          vec2 p = abs(gl_PointCoord - 0.5);
+          float d = length(p);
+          if (d > 0.48) discard;
+          float a = smoothstep(0.48, 0.12, d);
+          gl_FragColor = vec4(vCol, a * vAlpha);
+        }
+      `;
+
+      const uniforms = {
+        uTime: { value: 0 }, uT: { value: 0 }, uPhase: { value: 0 },
+        uPx: { value: 1 }, uSize: { value: 0.024 },
+        uOrbC: { value: new THREE.Vector3(0, -0.2, 0) },
+        uFracC: { value: new THREE.Vector3(2.2, 0, 0) },
+        uRingC: { value: new THREE.Vector3(0, 0.1, 0) },
+        uOrbS: { value: 1.0 }, uFracS: { value: 1.0 }, uRingS: { value: 1.0 },
+        uTouch: { value: new THREE.Vector2(99, 99) },
+        uTouchVel: { value: new THREE.Vector2(0, 0) },
+        uTouchPower: { value: 0 },
+        uRipples: { value: rippleData }
+      };
+
+      const material = new THREE.ShaderMaterial({
+        uniforms, vertexShader, fragmentShader,
+        transparent: true, depthWrite: false, depthTest: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      const points = new THREE.Points(geometry, material);
+      points.frustumCulled = false;
+      scene.add(points);
+
+      /* ---------- Pointer Tracking & Velocity ---------- */
+      let worldW = 10, worldH = 6;
+      const targetTouch = new THREE.Vector2(0, 0);
+      const smoothTouch = new THREE.Vector2(0, 0);
+      const prevTouch = new THREE.Vector2(0, 0);
+      const touchVel = new THREE.Vector2(0, 0);
+      let touchActive = false;
+      let touchPower = 0;
+      let lastMoveTime = 0;
+      let dragging = false;
+
+      function screenToWorld(cx, cy) {
+        const nx = (cx / innerWidth) * 2 - 1;
+        const ny = -(cy / innerHeight) * 2 + 1;
+        return { wx: nx * (worldW * 0.5), wy: ny * (worldH * 0.5), nx, ny };
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        const { wx, wy, nx, ny } = screenToWorld(e.clientX, e.clientY);
+        targetTouch.set(wx, wy);
+        touchActive = true;
+        lastMoveTime = performance.now();
+
+        if (reticle) {
+          reticle.style.left = e.clientX + 'px';
+          reticle.style.top = e.clientY + 'px';
+          reticle.classList.add('visible');
+        }
+        if (coordReadout) {
+          const sx = (nx >= 0 ? '+' : '') + nx.toFixed(2);
+          const sy = (ny >= 0 ? '+' : '') + ny.toFixed(2);
+          coordReadout.textContent = `${sx} / ${sy}`;
+        }
+        if (dragging && performance.now() % 4 < 1) {
+          triggerScenePulse(wx, wy, 0.55);
+        }
+      }, { passive: true });
+
+      window.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('input, select, button, a, summary, pre')) return;
+        dragging = true;
+        const { wx, wy } = screenToWorld(e.clientX, e.clientY);
+        targetTouch.set(wx, wy);
+        touchActive = true;
+        lastMoveTime = performance.now();
+        triggerScenePulse(wx, wy, 1.15);
+        if (reticle) reticle.classList.add('pressed');
+        if (bottomStatus) bottomStatus.textContent = 'SHOCKWAVE DISPATCHED ACROSS 4D FIELD';
+      });
+
+      window.addEventListener('pointerup', () => {
+        dragging = false;
+        if (reticle) reticle.classList.remove('pressed');
+      });
+
+      window.addEventListener('pointerleave', () => {
+        touchActive = false;
+        if (reticle) reticle.classList.remove('visible');
+      });
+
+      /* ---------- Layout Anchors ---------- */
+      const stateLabels = ['01 / 4D TESSERACT ORB', '02 / SCHEMA FRACTURE', '03 / PROBE CONSOLE'];
+
+      function layout() {
+        const wpp = (2 * Math.tan((FOV * Math.PI) / 360) * CAM_Z) / innerHeight;
+        worldW = innerWidth * wpp;
+        worldH = innerHeight * wpp;
+
+        uniforms.uPx.value = (innerHeight * DPR) / (2 * Math.tan((FOV * Math.PI) / 360));
+
+        // 01: Centered cleanly below headline so the 4D Tesseract Orb shines with room to breathe
+        const orbScale = Math.min(worldW * 0.135, worldH * 0.145);
+        uniforms.uOrbC.value.set(0, -worldH * 0.10, 0);
+        uniforms.uOrbS.value = clamp(orbScale, 0.56, 0.94);
+
+        // 02: Anchored on right stage beside the Reason panel (or center on mobile)
+        if (innerWidth > 1100) {
+          uniforms.uFracC.value.set(worldW * 0.21, 0, 0);
+          uniforms.uFracS.value = clamp(worldH * 0.155, 0.65, 1.02);
+        } else {
+          uniforms.uFracC.value.set(0, 0, 0);
+          uniforms.uFracS.value = clamp(worldW * 0.14, 0.55, 0.85);
+        }
+
+        // 03: Centered wide orbital ring quietly framing the Probe Console
+        uniforms.uRingC.value.set(0, 0.05, 0);
+        uniforms.uRingS.value = clamp(Math.min(worldW, worldH) * 0.16, 0.65, 1.18);
+      }
+
+      layout();
+      window.addEventListener('load', layout);
+      window.addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+        layout();
+      });
+
+      /* ---------- Main Render Loop ---------- */
+      let smooth = computeScrollProgress();
+      let last = performance.now(), frames = 0, lastFps = last, totalFrames = 0;
+      const fpsEl = $('#fpsVal');
+      let activeStep = -1;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.1, (now - last) / 1000);
+        last = now;
+        latestTime = prefersReduced ? 0.5 : now * 0.001;
+        totalFrames++;
+
+        frames++;
+        if (now - lastFps >= 500) {
+          const fps = Math.round((frames * 1000) / (now - lastFps));
+          if (fpsEl) fpsEl.textContent = fps;
+          frames = 0; lastFps = now;
+        }
+        if (frameCounter && totalFrames % 3 === 0) {
+          frameCounter.textContent = String(totalFrames % 10000).padStart(4, '0');
+        }
+
+        const recentlyActive = touchActive && (now - lastMoveTime < 2200 || dragging);
+        const targetPower = recentlyActive ? (dragging ? 1.4 : 1.05) : 0.0;
+        touchPower += (targetPower - touchPower) * (1 - Math.exp(-dt * 6.5));
+
+        prevTouch.copy(smoothTouch);
+        smoothTouch.lerp(targetTouch, 1 - Math.exp(-dt * 11));
+        touchVel.subVectors(smoothTouch, prevTouch).multiplyScalar(1 / Math.max(dt, 0.008));
+        touchVel.clampLength(0, 3.2);
+
+        uniforms.uTouch.value.copy(smoothTouch);
+        uniforms.uTouchVel.value.copy(touchVel);
+        uniforms.uTouchPower.value = touchPower;
+
+        const camLerp = 1 - Math.exp(-dt * 3.5);
+        const camTX = touchActive ? clamp(smoothTouch.x * 0.045, -0.32, 0.32) : 0;
+        const camTY = touchActive ? clamp(smoothTouch.y * 0.045, -0.22, 0.22) : 0;
+        camera.position.x += (camTX - camera.position.x) * camLerp;
+        camera.position.y += (camTY - camera.position.y) * camLerp;
+        camera.lookAt(0, 0, 0);
+
+        smooth += (computeScrollProgress() - smooth) * (1 - Math.exp(-dt * 6.0));
+        const s = clamp(smooth, 0, 2);
+        updateStoryLayers(s);
+
+        const phase = s >= 2 ? 1 : Math.floor(s);
+        const local = s - phase;
+        const e = clamp((local - 0.06) / 0.88, 0, 1);
+
+        const nearest = s < 0.55 ? 0 : s < 1.48 ? 1 : 2;
+        if (nearest !== activeStep) {
+          activeStep = nearest;
+          if (stateReadout) stateReadout.textContent = stateLabels[nearest];
+          stepLinks.forEach((el, idx) => el.classList.toggle('active', idx === nearest));
+        }
+
+        uniforms.uTime.value = latestTime;
+        uniforms.uPhase.value = phase;
+        uniforms.uT.value = s >= 2 ? 1 : e;
+        renderer.render(scene, camera);
+      }
+
+      setTimeout(() => triggerScenePulse(0, -0.4, 0.85), 450);
+      requestAnimationFrame(animate);
+    })();
+  </script>
 </body>
+
 </html>
